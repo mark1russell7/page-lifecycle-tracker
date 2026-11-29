@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   ci:
-    uses: mark1russell7/template/.github/workflows/reusable-ci.yml@5d70553c6998c5f6f0fed13dc4528f6a207f2f4a # main
+    uses: mark1russell7/template/.github/workflows/reusable-ci.yml@27910b1fe5fe4a5f47f5ba86642b345d2e35872a # main
     with:
       # Not "build": the job builds only the npm package (the command "run" below)
       scripts: typecheck test lint:ste check:conventions
@@ -37,7 +37,7 @@ jobs:
   # The site of .github/site.json: the build, the site check and the probe, with no deploy (CI.md of the
   # template, "The site config"). The Pages workflow deploys the same site from main.
   site:
-    uses: mark1russell7/template/.github/workflows/reusable-pages-check.yml@5d70553c6998c5f6f0fed13dc4528f6a207f2f4a # main
+    uses: mark1russell7/template/.github/workflows/reusable-pages-check.yml@27910b1fe5fe4a5f47f5ba86642b345d2e35872a # main
     permissions:
       contents: read
 
@@ -51,6 +51,6 @@ jobs:
     timeout-minutes: 2
     permissions: {}
     steps:
-      - uses: mark1russell7/template/.github/actions/gate-summary@5d70553c6998c5f6f0fed13dc4528f6a207f2f4a # main
+      - uses: mark1russell7/template/.github/actions/gate-summary@27910b1fe5fe4a5f47f5ba86642b345d2e35872a # main
         with:
           needs: ${{ toJSON(needs) }}
