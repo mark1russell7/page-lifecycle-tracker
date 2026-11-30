@@ -42,7 +42,10 @@ export function mdxPlugin(): Plugin {
       if (isFrontmatterRequest(id)) return undefined;
       const result = await inner.transform(code, id);
       if (result === undefined) return undefined;
-      return { code: result.code, ...(result.map === undefined ? {} : { map: result.map }) };
+      // The source map of @mdx-js/rollup has the Rollup type. The transform hook of Vite takes the Rolldown type.
+      // A JSON string is a source map in the two types.
+      const map = result.map === undefined || result.map === null ? undefined : typeof result.map === "string" ? result.map : JSON.stringify(result.map);
+      return { code: result.code, ...(map === undefined ? {} : { map }) };
     },
   };
 }
