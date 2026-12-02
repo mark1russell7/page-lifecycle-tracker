@@ -52,6 +52,11 @@
         "import": "./dist/index.js",
         "default": "./dist/index.js"
       },
+      "./live-mark": {
+        "types": "./dist/live-mark.d.ts",
+        "import": "./dist/live-mark.js",
+        "default": "./dist/live-mark.js"
+      },
       "./package.json": "./package.json"
     }
   },
@@ -66,6 +71,7 @@
     "@mark1russell7/cue": "^2.1.2",
     "@types/node": "^26.6.4",
     "@vitest/coverage-v8": "^5.0.5",
+    "fast-check": "^4.11.0",
     "typescript": "^7.0.2",
     "vitest": "^5.0.5"
   }
