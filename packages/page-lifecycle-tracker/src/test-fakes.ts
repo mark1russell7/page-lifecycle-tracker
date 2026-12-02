@@ -206,6 +206,78 @@ export function createFakeChannelHub(): FakeChannelHub {
 }
 
 /** This function waits until the queued microtasks are done, for the messages of a fake channel. */
-export async function flushMicrotasks(rounds = 5): Promise<void> {
+export async function flushMicrotasks(rounds = 30): Promise<void> {
   for (let index = 0; index < rounds; index++) await Promise.resolve();
+}
+
+/** The `navigator.locks` of one fake page. */
+export type FakeLockClient = {
+  request(name: string, options: { ifAvailable?: boolean }, callback: (lock: unknown) => unknown): Promise<unknown>;
+  query(): Promise<{ held: Array<{ name: string }> }>;
+  /** This method releases each lock of the page, as the browser does when the page dies. */
+  releaseAll(): void;
+};
+
+/** The Web Locks of one origin. A lock is exclusive. */
+export type FakeLocks = {
+  client(): FakeLockClient;
+  held(): string[];
+};
+
+type Holder = { client: FakeLockClient; release: () => void };
+type Waiter = { name: string; client: FakeLockClient; grant: () => void };
+
+/** This function makes the fake Web Locks of an origin. */
+export function createFakeLocks(): FakeLocks {
+  const holders = new Map<string, Holder>();
+  const waiters: Waiter[] = [];
+  const next = (): void => {
+    for (const waiter of [...waiters]) {
+      if (holders.has(waiter.name)) continue;
+      waiters.splice(waiters.indexOf(waiter), 1);
+      waiter.grant();
+    }
+  };
+  return {
+    held: () => [...holders.keys()],
+    client() {
+      const client: FakeLockClient = {
+        request(name, options, callback) {
+          return new Promise((resolve, reject) => {
+            const grant = (): void => {
+              let released = false;
+              const release = (): void => {
+                if (released) return;
+                released = true;
+                if (holders.get(name)?.release === release) holders.delete(name);
+                next();
+              };
+              holders.set(name, { client, release });
+              Promise.resolve()
+                .then(() => callback({ name }))
+                .then(
+                  (value) => {
+                    release();
+                    resolve(value);
+                  },
+                  (error: unknown) => {
+                    release();
+                    reject(error instanceof Error ? error : new Error(String(error)));
+                  },
+                );
+            };
+            if (!holders.has(name)) grant();
+            else if (options.ifAvailable) Promise.resolve().then(() => callback(null)).then(resolve, reject);
+            else waiters.push({ name, client, grant });
+          });
+        },
+        query: () => Promise.resolve({ held: [...holders.keys()].map((name) => ({ name })) }),
+        releaseAll() {
+          for (const waiter of [...waiters]) if (waiter.client === client) waiters.splice(waiters.indexOf(waiter), 1);
+          for (const holder of [...holders.values()]) if (holder.client === client) holder.release();
+        },
+      };
+      return client;
+    },
+  };
 }

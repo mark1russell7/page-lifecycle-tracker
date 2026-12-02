@@ -6,9 +6,11 @@ import {
   createFakeChannelHub,
   createFakeClock,
   createFakeEventTarget,
+  createFakeLocks,
   createFakeStorage,
   flushMicrotasks,
   type FakeChannel,
+  type FakeLockClient,
   type FakeStorage,
   type FakeTimers,
 } from "./test-fakes.ts";
@@ -26,7 +28,10 @@ type Page = {
   window: ReturnType<typeof createFakeEventTarget>;
   timers: FakeTimers;
   channels: FakeChannel[];
+  lockClient: FakeLockClient | undefined;
   handle: LiveMarkHandle;
+  /** The calls of `onRevived`. */
+  revivals: number;
   fate: Fate;
   frozen: boolean;
   /** A main-thread hang: no timers and no messages, with no event. */
@@ -56,7 +61,8 @@ const step: fc.Arbitrary<Step> = fc.oneof(
 );
 
 /** The world of the property: tabs of one origin with one shared `localStorage`, clock and channel hub. */
-function createWorld() {
+function createWorld(withLocks: boolean) {
+  const locks = withLocks ? createFakeLocks() : undefined;
   const clock = createFakeClock();
   const local = createFakeStorage();
   const hub = createFakeChannelHub();
@@ -71,6 +77,8 @@ function createWorld() {
     const lifecycle = createPageLifecycle({ document, window, clock: { now: () => 1 }, logger: { log: () => {} } });
     const timers = clock.createTimers();
     const channels: FakeChannel[] = [];
+    const lockClient = locks?.client();
+    const counter = { revivals: 0 };
     const handle = startLiveMark({
       document,
       window,
@@ -86,9 +94,28 @@ function createWorld() {
       },
       randomId: () => `load-${++count}`,
       path: () => "/",
+      locks: lockClient ?? null,
+      onRevived: () => {
+        counter.revivals++;
+      },
     });
     if (!handle) throw new Error("no handle");
-    const page: Page = { id: handle.loadId, document, window, timers, channels, handle, fate: "alive", frozen: false, hung: false, wasHung: false };
+    const page: Page = {
+      id: handle.loadId,
+      document,
+      window,
+      timers,
+      channels,
+      lockClient,
+      handle,
+      get revivals() {
+        return counter.revivals;
+      },
+      fate: "alive",
+      frozen: false,
+      hung: false,
+      wasHung: false,
+    };
     pages.push(page);
     tab.page = page;
     return page;
@@ -104,6 +131,8 @@ function createWorld() {
     page.fate = fate;
     page.timers.clearAll();
     for (const channel of page.channels) channel.muted = true;
+    // The browser releases the locks of a page that dies
+    page.lockClient?.releaseAll();
   };
 
   const hang = (page: Page, hung: boolean): void => {
@@ -136,6 +165,7 @@ function createWorld() {
     } else {
       page.fate = "terminated";
       page.timers.clearAll();
+      page.lockClient?.releaseAll();
     }
     tab.page = undefined;
   }
@@ -233,6 +263,8 @@ function createWorld() {
         cached.document.visibilityState = "visible";
         cached.window.dispatch("pageshow", { type: "pageshow", persisted: true });
         tab.page = cached;
+        // The page takes its lock again
+        await flushMicrotasks();
         return;
       }
     }
@@ -257,36 +289,54 @@ function createWorld() {
 }
 
 describe("the live mark of each load (property)", () => {
-  it("is cleared or reported exactly once, across random sequences of lifecycle events, crashes and reloads", async () => {
+  it("is cleared or reported exactly once for each episode, with and without Web Locks", async () => {
     await fc.assert(
-      fc.asyncProperty(fc.array(step, { minLength: 20, maxLength: 60 }), async (steps) => {
-        const world = createWorld();
+      fc.asyncProperty(fc.boolean(), fc.array(step, { minLength: 20, maxLength: 60 }), async (withLocks, steps) => {
+        const world = createWorld(withLocks);
         for (const s of steps) await world.run(s);
         await world.finish();
 
         const creates = new Map<string, number>();
-        const removes = new Map<string, number>();
+        const open = new Set<string>();
         for (const change of world.local.changes) {
           if (!change.key.startsWith("plt.live.mark:")) continue;
           const id = change.key.slice("plt.live.mark:".length);
-          if (change.type === "create") creates.set(id, (creates.get(id) ?? 0) + 1);
-          if (change.type === "remove") removes.set(id, (removes.get(id) ?? 0) + 1);
+          // Each mark appears, and then goes, before it appears again
+          if (change.type === "create") {
+            expect(open.has(id), id).toBe(false);
+            open.add(id);
+            creates.set(id, (creates.get(id) ?? 0) + 1);
+          }
+          if (change.type === "remove") {
+            expect(open.has(id), id).toBe(true);
+            open.delete(id);
+          }
         }
+        expect([...open]).toEqual([]);
         const reported = new Map<string, StaleMarkReport[]>();
         for (const report of world.reports) reported.set(report.mark.id, [...(reported.get(report.mark.id) ?? []), report]);
 
-        expect([...world.local.entries().keys()].filter((key) => key.startsWith("plt.live.mark:"))).toEqual([]);
         for (const page of world.pages) {
-          // One mark for each load: it appears one time and goes one time
-          expect(creates.get(page.id), page.id).toBe(1);
-          expect(removes.get(page.id), page.id).toBe(1);
-          const own = reported.get(page.id) ?? [];
-          expect(own.length).toBeLessThanOrEqual(1);
-          // A clean end and an eviction from the cache are not reports. A crash and a discard are.
-          // A long hang of the main thread looks like a crash, thus it can have a report
-          if ((page.fate === "terminated" || page.fate === "evicted") && !page.wasHung) expect(own, `${page.id} ${page.fate}`).toEqual([]);
-          if (page.fate === "crashed" || page.fate === "discarded") expect(own, `${page.id} ${page.fate}`).toHaveLength(1);
           expect(page.fate).not.toBe("alive");
+          const own = reported.get(page.id) ?? [];
+          const hangs = own.filter((report) => report.verdict === "hang");
+          const ends = own.filter((report) => report.verdict !== "hang");
+          const died = page.fate === "crashed" || page.fate === "discarded";
+          const label = `${page.id} ${page.fate} locks=${withLocks}`;
+          // A clean end and an eviction from the cache are not reports. A crash and a discard are
+          if (withLocks) {
+            // The lock tells that a hung load is alive: no false report, and no revival
+            expect(creates.get(page.id), label).toBe(1);
+            expect(ends, label).toHaveLength(died ? 1 : 0);
+            expect(page.revivals, label).toBe(0);
+            if (hangs.length > 0) expect(page.wasHung, label).toBe(true);
+          } else {
+            // A long hang looks like a crash. The load tells about each false report with a revival
+            expect(hangs, label).toEqual([]);
+            expect(ends.length, label).toBe(page.revivals + (died ? 1 : 0));
+            expect(creates.get(page.id) ?? 0, label).toBeLessThanOrEqual(1 + page.revivals);
+            if (page.revivals > 0) expect(page.wasHung && page.handle.isRevived(), label).toBe(true);
+          }
         }
       }),
       { numRuns: 300 },

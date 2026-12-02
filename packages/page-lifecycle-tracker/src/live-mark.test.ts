@@ -13,9 +13,11 @@ import {
   createFakeChannelHub,
   createFakeClock,
   createFakeEventTarget,
+  createFakeLocks,
   createFakeStorage,
   flushMicrotasks,
   type FakeChannel,
+  type FakeLockClient,
   type FakeStorage,
 } from "./test-fakes.ts";
 
@@ -23,18 +25,21 @@ const BEAT = 5_000;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
-function createWorld(extra: Partial<LiveMarkOptions> = {}) {
+function createWorld(extra: Partial<LiveMarkOptions> = {}, settings: { locks?: boolean } = {}) {
+  const locks = settings.locks ? createFakeLocks() : undefined;
   const clock = createFakeClock();
   const local = createFakeStorage();
   const hub = createFakeChannelHub();
   let count = 0;
 
-  function openPage(session: FakeStorage, init: { wasDiscarded?: boolean; visibility?: "visible" | "hidden" } = {}) {
-    const document = Object.assign(createFakeEventTarget(), {
-      visibilityState: init.visibility ?? "visible",
-      hasFocus: () => true,
-      wasDiscarded: init.wasDiscarded ?? false,
-    });
+  function openPage(session: FakeStorage, init: { wasDiscarded?: boolean | "unsupported"; visibility?: "visible" | "hidden" } = {}) {
+    const base = { visibilityState: init.visibility ?? "visible", hasFocus: () => true };
+    // Only Chromium has document.wasDiscarded
+    const document = Object.assign(
+      createFakeEventTarget(),
+      init.wasDiscarded === "unsupported" ? base : { ...base, wasDiscarded: init.wasDiscarded ?? false },
+    );
+    const lockClient: FakeLockClient | undefined = locks?.client();
     const window = createFakeEventTarget();
     const lifecycle = createPageLifecycle({ document, window, clock: { now: () => 1 }, logger: { log: () => {} } });
     const timers = clock.createTimers();
@@ -54,6 +59,7 @@ function createWorld(extra: Partial<LiveMarkOptions> = {}) {
       },
       randomId: () => `load-${++count}`,
       path: () => "/plan/7?token=secret#zoom",
+      locks: lockClient ?? null,
       ...extra,
     });
     if (!handle) throw new Error("no handle");
@@ -93,6 +99,7 @@ function createWorld(extra: Partial<LiveMarkOptions> = {}) {
       die() {
         timers.clearAll();
         for (const channel of channels) channel.muted = true;
+        lockClient?.releaseAll();
       },
       pause(paused: boolean) {
         timers.paused = paused;
@@ -114,7 +121,7 @@ function createWorld(extra: Partial<LiveMarkOptions> = {}) {
     return text === null ? undefined : parseLiveMark(text);
   };
 
-  return { clock, local, hub, openPage, collect, markOf };
+  return { clock, local, hub, locks, openPage, collect, markOf };
 }
 
 describe("startLiveMark", () => {
@@ -225,8 +232,9 @@ describe("startLiveMark", () => {
     expect(session.getItem("plt.live.tab")).toBe(second.handle.loadId);
   });
 
-  it("unrefs its timers and its channel, so that they keep no process alive", () => {
+  it("unrefs its interval and its channel, but not the ping timer that a caller waits for", async () => {
     const unrefs: string[] = [];
+    let timeouts = 0;
     const handleOf = (name: string) => ({ unref: () => unrefs.push(name) });
     const channel = {
       postMessage: vi.fn(),
@@ -245,12 +253,22 @@ describe("startLiveMark", () => {
         window: createFakeEventTarget(),
       }),
       localStorage: local,
-      timers: { setInterval: () => handleOf("interval"), clearInterval: vi.fn(), setTimeout: () => handleOf("timeout") },
+      timers: {
+        setInterval: () => handleOf("interval"),
+        clearInterval: vi.fn(),
+        setTimeout: () => {
+          timeouts++;
+          return handleOf("timeout");
+        },
+      },
       openChannel: () => channel,
+      locks: null,
       now: () => 10 * HOUR,
     });
     void handle?.collectStale();
-    expect(unrefs.sort()).toEqual(["channel", "interval", "timeout"]);
+    await flushMicrotasks();
+    expect(timeouts).toBe(1);
+    expect(unrefs.sort()).toEqual(["channel", "interval"]);
   });
 
   it("does not throw when the storage is blocked", async () => {
@@ -282,16 +300,33 @@ describe("classifyStaleMark", () => {
     ...fields,
   });
 
-  it("gives a discard with the basis wasDiscarded for the same tab after a discard", () => {
+  it("checks a mark of the same tab after a discard as a discard with the basis wasDiscarded", () => {
     expect(classifyStaleMark(mark({ id: "previous", state: "hidden" }), { ...context, wasDiscarded: true })).toEqual({
-      action: "report",
+      action: "check",
       verdict: "discard",
       basis: "wasDiscarded",
     });
   });
 
-  it("gives a crash with the basis same-tab for a visible mark of the same tab", () => {
-    expect(classifyStaleMark(mark({ id: "previous" }), context)).toEqual({ action: "report", verdict: "crash", basis: "same-tab" });
+  it("checks a mark of the same tab at once as a crash with the basis same-tab", () => {
+    expect(classifyStaleMark(mark({ id: "previous" }), context)).toEqual({ action: "check", verdict: "crash", basis: "same-tab" });
+    expect(classifyStaleMark(mark({ id: "previous", state: "hidden" }), context)).toEqual({
+      action: "check",
+      verdict: "crash",
+      basis: "same-tab",
+    });
+  });
+
+  it("infers a discard for a hidden or frozen mark of the same tab where the browser has no wasDiscarded", () => {
+    const unsupported = { ...context, wasDiscarded: undefined };
+    for (const state of ["hidden", "frozen"] as const) {
+      expect(classifyStaleMark(mark({ id: "previous", state }), unsupported)).toEqual({
+        action: "check",
+        verdict: "discard",
+        basis: "inferred",
+      });
+    }
+    expect(classifyStaleMark(mark({ id: "previous" }), unsupported)).toEqual({ action: "check", verdict: "crash", basis: "same-tab" });
   });
 
   it("keeps a fresh mark of a different tab", () => {
@@ -344,12 +379,14 @@ describe("collectStale", () => {
     world.clock.advance(2_000);
     const second = world.openPage(session);
     const reports = await world.collect(second);
+    // The load did not answer the ping during one beat
     expect(reports).toEqual([
       {
         verdict: "crash",
         basis: "same-tab",
+        probe: "ping",
         mark: expect.objectContaining({ id: first.handle.loadId, state: "visible", actions: ["zoom"] }),
-        age: 2_000,
+        age: 2_000 + BEAT,
       },
     ]);
     expect(world.markOf(first.handle.loadId)).toBeUndefined();
@@ -365,7 +402,43 @@ describe("collectStale", () => {
     world.clock.advance(HOUR);
     const second = world.openPage(session, { wasDiscarded: true });
     const reports = await world.collect(second);
-    expect(reports).toMatchObject([{ verdict: "discard", basis: "wasDiscarded", mark: { state: "hidden" } }]);
+    expect(reports).toMatchObject([{ verdict: "discard", basis: "wasDiscarded", probe: "ping", mark: { state: "hidden" } }]);
+  });
+
+  it("infers a discard of a hidden page where the browser has no wasDiscarded", async () => {
+    const world = createWorld();
+    const session = createFakeStorage();
+    const first = world.openPage(session, { wasDiscarded: "unsupported" });
+    expect(first.handle.wasDiscarded).toBeUndefined();
+    first.hide();
+    first.die();
+    world.clock.advance(HOUR);
+    const second = world.openPage(session, { wasDiscarded: "unsupported" });
+    expect(await world.collect(second)).toMatchObject([{ verdict: "discard", basis: "inferred", mark: { state: "hidden" } }]);
+
+    // A visible page of the same tab is still a crash
+    second.die();
+    const third = world.openPage(session, { wasDiscarded: "unsupported" });
+    expect(await world.collect(third)).toMatchObject([{ verdict: "crash", basis: "same-tab", mark: { id: second.handle.loadId } }]);
+  });
+
+  it.each([false, true])("does not report the live original of a duplicated tab (locks: %s)", async (locks) => {
+    const world = createWorld({}, { locks });
+    const session = createFakeStorage();
+    const original = world.openPage(session);
+    await flushMicrotasks();
+    world.clock.advance(2_000);
+    // A duplicated tab copies sessionStorage. Thus its previous load is the live load of the original
+    const copy = createFakeStorage();
+    for (const [name, value] of session.entries()) copy.setItem(name, value);
+    const duplicate = world.openPage(copy);
+    expect(duplicate.handle.previousLoadId).toBe(original.handle.loadId);
+    expect(await world.collect(duplicate)).toEqual([]);
+    expect(world.markOf(original.handle.loadId)).toMatchObject({ id: original.handle.loadId });
+    expect(world.markOf(original.handle.loadId)?.claim).toBeUndefined();
+    world.clock.advance(BEAT);
+    expect(original.handle.isRevived()).toBe(false);
+    expect(session.getItem("plt.live.tab")).toBe(original.handle.loadId);
   });
 
   it("reports a crash of a different tab after 3 beats and a ping with no answer", async () => {
@@ -394,19 +467,146 @@ describe("collectStale", () => {
     expect(world.markOf(busy.handle.loadId)?.claim).toBeUndefined();
   });
 
-  it("reports a hung tab, and the tab writes no mark again after it continues", async () => {
-    const world = createWorld();
-    const hung = world.openPage(createFakeStorage());
-    hung.pause(true);
+  it("writes the mark again with revived when a suspended tab continues after a report, without locks", async () => {
+    const revivals: LiveMark[] = [];
+    const world = createWorld({ onRevived: (mark) => revivals.push(mark) });
+    const suspended = world.openPage(createFakeStorage());
+    suspended.pause(true); // A suspend with no freeze event, or a long hang
     const other = world.openPage(createFakeStorage());
     world.clock.advance(5 * BEAT);
-    expect(await world.collect(other)).toMatchObject([{ verdict: "crash", basis: "other-tab" }]);
+    expect(await world.collect(other)).toMatchObject([{ verdict: "crash", basis: "other-tab", probe: "ping" }]);
+    expect(world.markOf(suspended.handle.loadId)).toBeUndefined();
+    expect(suspended.handle.isRevived()).toBe(false);
+
+    suspended.pause(false);
+    world.clock.advance(BEAT);
+    expect(suspended.handle.isRevived()).toBe(true);
+    expect(world.markOf(suspended.handle.loadId)).toMatchObject({ id: suspended.handle.loadId, revived: true });
+    expect(revivals).toMatchObject([{ id: suspended.handle.loadId, revived: true }]);
+
+    // The load continues normally: one revival, and a clean end removes the mark
+    suspended.hide();
+    world.clock.advance(BEAT);
+    expect(world.markOf(suspended.handle.loadId)).toMatchObject({ state: "hidden", revived: true });
+    expect(revivals).toHaveLength(1);
+    suspended.pagehide(false);
+    expect(world.markOf(suspended.handle.loadId)).toBeUndefined();
+  });
+
+  it("tells about a revival at the end of a load that a different load reported before its next write", async () => {
+    const revivals: LiveMark[] = [];
+    const world = createWorld({ onRevived: (mark) => revivals.push(mark) });
+    const suspended = world.openPage(createFakeStorage());
+    suspended.pause(true);
+    const other = world.openPage(createFakeStorage());
+    world.clock.advance(5 * BEAT);
+    expect(await world.collect(other)).toHaveLength(1);
+    suspended.pause(false);
+    suspended.pagehide(false);
+    expect(revivals).toMatchObject([{ id: suspended.handle.loadId, revived: true }]);
+    expect(suspended.handle.isRevived()).toBe(true);
+    expect(world.markOf(suspended.handle.loadId)).toBeUndefined();
+  });
+
+  it("ignores an onRevived callback that throws", async () => {
+    const world = createWorld({
+      onRevived: () => {
+        throw new Error("no sender");
+      },
+    });
+    const suspended = world.openPage(createFakeStorage());
+    suspended.pause(true);
+    const other = world.openPage(createFakeStorage());
+    world.clock.advance(5 * BEAT);
+    await world.collect(other);
+    suspended.pause(false);
+    world.clock.advance(BEAT);
+    expect(world.markOf(suspended.handle.loadId)?.revived).toBe(true);
+  });
+
+  it("holds a Web Lock while the load is alive, and releases it in the back/forward cache and at the end", async () => {
+    const world = createWorld({}, { locks: true });
+    const page = world.openPage(createFakeStorage());
+    await flushMicrotasks();
+    const name = `plt.live.load:${page.handle.loadId}`;
+    expect(world.locks?.held()).toEqual([name]);
+    expect(world.markOf(page.handle.loadId)?.lock).toBe(true);
+
+    page.pagehide(true);
+    await flushMicrotasks();
+    expect(world.locks?.held()).toEqual([]);
+    expect(world.markOf(page.handle.loadId)).toMatchObject({ bfcache: true });
+    expect(world.markOf(page.handle.loadId)?.lock).toBeUndefined();
+
+    page.pageshow();
+    await flushMicrotasks();
+    expect(world.locks?.held()).toEqual([name]);
+    expect(world.markOf(page.handle.loadId)?.lock).toBe(true);
+
+    page.pagehide(false);
+    await flushMicrotasks();
+    expect(world.locks?.held()).toEqual([]);
+  });
+
+  it("reports a crash at once with the probe lock when the lock of the load is free", async () => {
+    const world = createWorld({}, { locks: true });
+    const session = createFakeStorage();
+    const first = world.openPage(session);
+    await flushMicrotasks();
+    first.die();
+    world.clock.advance(1_000);
+    const second = world.openPage(session);
+    let reports: unknown;
+    void second.handle.collectStale().then((value) => {
+      reports = value;
+    });
+    // No ping, thus no wait for a timer
+    await flushMicrotasks();
+    expect(reports).toMatchObject([{ verdict: "crash", basis: "same-tab", probe: "lock", age: 1_000 }]);
+    expect(world.hub.sent).toEqual([]);
+  });
+
+  it("records a hang one time when a load holds its lock but does not answer, and keeps its mark", async () => {
+    const world = createWorld({}, { locks: true });
+    const hung = world.openPage(createFakeStorage());
+    await flushMicrotasks();
+    hung.pause(true); // The main thread hangs. The browser keeps the lock
+    const other = world.openPage(createFakeStorage());
+    world.clock.advance(5 * BEAT);
+    const reports = await world.collect(other);
+    expect(reports).toMatchObject([{ verdict: "hang", basis: "other-tab", probe: "lock", mark: { id: hung.handle.loadId } }]);
+    expect(reports[0]?.mark.hang).toBeUndefined();
+    const kept = world.markOf(hung.handle.loadId);
+    expect(kept?.hang).toBe(kept?.beat);
+    expect(kept?.claim).toBeUndefined();
+
+    // The same hang gets no second report
+    world.clock.advance(5 * BEAT);
+    expect(await world.collect(other)).toEqual([]);
+
+    // The hang ends: the owner writes its mark, with no hang and no revival
     hung.pause(false);
     world.clock.advance(BEAT);
-    expect(hung.handle.isTaken()).toBe(true);
-    expect(world.markOf(hung.handle.loadId)).toBeUndefined();
-    hung.hide();
-    expect(world.markOf(hung.handle.loadId)).toBeUndefined();
+    expect(world.markOf(hung.handle.loadId)?.hang).toBeUndefined();
+    expect(hung.handle.isRevived()).toBe(false);
+
+    // A crash after the hang is a crash
+    hung.die();
+    world.clock.advance(5 * BEAT);
+    expect(await world.collect(other)).toMatchObject([{ verdict: "crash", probe: "lock", mark: { id: hung.handle.loadId } }]);
+  });
+
+  it("uses the ping when the browser refuses the Web Locks requests", async () => {
+    const refused = {
+      request: () => Promise.reject(new Error("SecurityError")),
+      query: () => Promise.reject(new Error("SecurityError")),
+    };
+    const world = createWorld({ locks: refused });
+    const crashed = world.openPage(createFakeStorage());
+    crashed.die();
+    const other = world.openPage(createFakeStorage());
+    world.clock.advance(4 * BEAT);
+    expect(await world.collect(other)).toMatchObject([{ verdict: "crash", probe: "ping", mark: { id: crashed.handle.loadId } }]);
   });
 
   it("reports a hidden mark of a different tab only after a long age", async () => {
@@ -446,9 +646,10 @@ describe("collectStale", () => {
     expect(world.markOf(cached.handle.loadId)).toBeUndefined();
   });
 
-  it("gives a mark to one classifier only when two loads examine it at the same time", async () => {
-    const world = createWorld();
+  it.each([false, true])("gives a mark to one classifier only when two loads examine it at the same time (locks: %s)", async (locks) => {
+    const world = createWorld({}, { locks });
     const crashed = world.openPage(createFakeStorage());
+    await flushMicrotasks();
     crashed.die();
     const first = world.openPage(createFakeStorage());
     const second = world.openPage(createFakeStorage());
@@ -459,6 +660,11 @@ describe("collectStale", () => {
     world.clock.advance(BEAT);
     const reports = [...(await pendingFirst), ...(await pendingSecond)];
     expect(reports.map((report) => report.mark.id)).toEqual([crashed.handle.loadId]);
+    // With locks, the claim lock stops the second classifier before it writes a claim
+    const claims = world.local.changes.filter(
+      (change) => change.key === `plt.live.mark:${crashed.handle.loadId}` && parseLiveMark(change.value ?? "")?.claim !== undefined,
+    );
+    expect(claims).toHaveLength(locks ? 1 : 2);
   });
 
   it("does not report a mark that a different load claimed during the wait", async () => {
@@ -508,6 +714,7 @@ describe("collectStale", () => {
       timers: world.clock.createTimers(),
       now: () => world.clock.now(),
       openChannel: (name) => world.hub.open(name),
+      locks: null,
       randomId: () => "load-full",
     });
     full = true;

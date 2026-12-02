@@ -100,11 +100,12 @@ import { startLiveMark } from "page-lifecycle-tracker/live-mark";
 
 const live = startLiveMark({
   sample: () => ({ domNodes: document.getElementsByTagName("*").length }),
+  onRevived: (mark) => send({ event: "page.crash.retracted", id: mark.id }),
 });
 live?.action("zoom"); // a short token, never typed text
 
-for (const { verdict, basis, mark, age } of (await live?.collectStale()) ?? []) {
-  send({ event: `page.${verdict}`, basis, path: mark.path, state: mark.state, age });
+for (const { verdict, basis, probe, mark, age } of (await live?.collectStale()) ?? []) {
+  send({ event: `page.${verdict}`, basis, probe, id: mark.id, path: mark.path, state: mark.state, age });
 }
 ```
 
@@ -112,18 +113,24 @@ The mark holds the path with no query string and no hash, and the time of the la
 
 | Mark | Verdict | Basis | When |
 |---|---|---|---|
-| Of the same tab, and `document.wasDiscarded` is true | `discard` | `wasDiscarded` | At once |
-| Of the same tab, with no discard | `crash` | `same-tab` | At once |
-| Of a different tab, visible | `crash` | `other-tab` | After 3 beats and a ping with no answer |
-| Of a different tab, hidden | `crash` | `other-tab` | After 15 minutes and a ping with no answer |
-| Of a different tab, frozen | `discard` | `other-tab` | After 24 hours and a ping with no answer |
+| Of the same tab, and `document.wasDiscarded` is true | `discard` | `wasDiscarded` | At once, after a probe |
+| Of the same tab, hidden or frozen, in a browser with no `document.wasDiscarded` | `discard` | `inferred` | At once, after a probe |
+| Of the same tab, other cases | `crash` | `same-tab` | At once, after a probe |
+| Of a different tab, visible | `crash` | `other-tab` | After 3 beats and a probe |
+| Of a different tab, hidden | `crash` | `other-tab` | After 15 minutes and a probe |
+| Of a different tab, frozen | `discard` | `other-tab` | After 24 hours and a probe |
+| Of a load that holds its Web Lock, but does not answer | `hang` | `same-tab` or `other-tab` | One report for each hang. The mark stays |
 | In the back/forward cache | no report | | Removed after 24 hours |
 
 - Each tab keeps the id of its last load in `sessionStorage`. The `same-tab` evidence is strong. The `other-tab` evidence is weaker.
+- A duplicated tab copies `sessionStorage`. Thus the classifier also probes a mark of the same tab, because its load can be alive in the original tab.
+- The probe: where the browser has Web Locks, each load holds the lock `plt.live.load:<id>` while it is alive. A free lock tells that the load ended (`probe: "lock"`). Without the lock, the classifier pings the load on a `BroadcastChannel` and waits one beat (`probe: "ping"`).
+- A held lock with no answer to the ping is a `hang`. A long hang of the main thread looks like a crash where the browser has no Web Locks.
 - Chrome throttles the timers of a hidden tab, and a frozen tab operates no timers. Thus a hidden or frozen mark of a different tab becomes stale only after a long time.
-- A long hang of the main thread looks like a crash. Thus the classifier pings the load on a `BroadcastChannel` before it reports a mark of a different tab.
-- The classifier removes each mark that it reports. A load whose mark was reported writes no mark again (`isTaken()`). Thus each mark gets one report or one removal.
-- `startLiveMark()` gives `undefined` where there is no `document` or no `localStorage`. Its timers do not keep a process alive.
+- The classifier removes each mark that it reports as a crash or a discard. A load that continues after a report writes its mark again with `revived: true`, and starts `onRevived`. Send a retraction of the report from it.
+- With Web Locks, the classifier takes the lock `plt.live.claim:<key>` for each mark. Thus each mark gets one report at most. Without Web Locks, this is a best effort.
+- A held lock can stop the back/forward cache. Thus a load releases its lock at a `pagehide` with `persisted`, and takes it again after the restore.
+- `startLiveMark()` gives `undefined` where there is no `document` or no `localStorage`. Its beat timer and its channel do not keep a process alive.
 
 ## API
 
@@ -141,8 +148,8 @@ The entry `page-lifecycle-tracker/live-mark`:
 
 | Export | What it does |
 |---|---|
-| `startLiveMark(options?)` | Starts the live mark of the load. Gives a handle: `loadId`, `previousLoadId`, `wasDiscarded`, `action(kind)`, `beat()`, `collectStale()`, `isTaken()`, `stop()`. |
-| `classifyStaleMark(mark, context)` | Gives the decision about a mark of a different load: `keep`, `clear`, `report` or `check`. It has no side effects. |
+| `startLiveMark(options?)` | Starts the live mark of the load. Gives a handle: `loadId`, `previousLoadId`, `wasDiscarded`, `action(kind)`, `beat()`, `collectStale()`, `isRevived()`, `stop()`. |
+| `classifyStaleMark(mark, context)` | Gives the decision about a mark of a different load: `keep`, `clear` or `check`. It has no side effects. |
 | `parseLiveMark(text)` | Reads a mark from its JSON text. |
 | `cleanPath(path)` | Removes the query string and the hash of a path. |
 

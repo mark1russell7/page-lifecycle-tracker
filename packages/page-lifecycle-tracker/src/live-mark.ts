@@ -29,29 +29,46 @@ export type LiveMark = {
   state: LiveMarkState;
   /** True when a `pagehide` with `persisted` put the page into the back/forward cache. */
   bfcache?: true;
+  /** True when the load holds its Web Lock. Then the lock tells if the load is alive. */
+  lock?: true;
+  /**
+   * True when a different load reported this mark, but the load continued.
+   * For example, the main thread hung for a long time, or the browser suspended the tab.
+   */
+  revived?: true;
   /** The small sample of the caller at the last write, for example the heap size in MB. */
   sample?: Record<string, number>;
   /** The kinds of the last actions, oldest first. A kind is a short token. It is not typed text. */
   actions?: string[];
   /** The load id of a page that examines this mark at this time. */
   claim?: string;
+  /** The beat of a hang that a different load reported. The next write of the owner removes it. */
+  hang?: number;
 };
 
-/** The verdict about a stale mark. */
-export type StaleVerdict = "crash" | "discard";
+/**
+ * The verdict about a stale mark. A `hang` is a load that holds its Web Lock
+ * but does not answer. Its mark stays.
+ */
+export type StaleVerdict = "crash" | "discard" | "hang";
 
 /**
  * The basis of a verdict.
  * - `wasDiscarded`: the same tab loads again, and `document.wasDiscarded` is true.
  * - `same-tab`: the same tab loads again with no discard. This evidence is strong.
+ * - `inferred`: the same tab loads again. The browser has no `document.wasDiscarded`, and the page was not visible.
  * - `other-tab`: the mark is of a different tab. This evidence is weaker.
  */
-export type StaleBasis = "wasDiscarded" | "same-tab" | "other-tab";
+export type StaleBasis = "wasDiscarded" | "same-tab" | "inferred" | "other-tab";
 
-/** The report of one stale mark. The classifier gives each mark in one report only. */
+/** The probe that found the end of the load: its Web Lock is free, or it did not answer a ping. */
+export type StaleProbe = "lock" | "ping";
+
+/** The report of one stale mark. */
 export type StaleMarkReport = {
   verdict: StaleVerdict;
   basis: StaleBasis;
+  probe: StaleProbe;
   /** The mark as its load wrote it last. */
   mark: LiveMark;
   /** The time from the last write of the mark to the classification, in milliseconds. */
@@ -64,8 +81,8 @@ export type StaleMarkContext = {
   now: number;
   /** The id of the last load of this tab, from `sessionStorage`. */
   previousLoadId?: string | undefined;
-  /** The value of `document.wasDiscarded` in the new load. */
-  wasDiscarded: boolean;
+  /** The value of `document.wasDiscarded` in the new load. It is `undefined` when the browser does not have it. */
+  wasDiscarded: boolean | undefined;
   /** The age after which a visible mark of a different tab is stale. */
   visibleStaleMs: number;
   /** The age after which a hidden mark of a different tab is stale. */
@@ -78,26 +95,29 @@ export type StaleMarkContext = {
  * The decision about a mark.
  * - `keep`: the load can be alive. Examine the mark again at a later load.
  * - `clear`: the load ended normally. Remove the mark with no report.
- * - `report`: report the mark at once.
- * - `check`: the load of a different tab is possibly alive. Ping it first.
+ * - `check`: probe the load. Report the verdict only when the load does not answer.
  */
 export type StaleMarkDecision =
   | { action: "keep" }
   | { action: "clear" }
-  | { action: "report"; verdict: StaleVerdict; basis: StaleBasis }
-  | { action: "check"; verdict: StaleVerdict; basis: "other-tab" };
+  | { action: "check"; verdict: Exclude<StaleVerdict, "hang">; basis: StaleBasis };
 
 /**
  * This function classifies a mark of a different load. It has no side
  * effects. A mark of the back/forward cache ends normally when the browser
  * removes the page from the cache. Thus an old one gets `clear`.
+ *
+ * A mark of the same tab gets `check` at once. A duplicated tab copies
+ * `sessionStorage`, thus the load of the same tab can be alive in the
+ * original tab.
  */
 export function classifyStaleMark(mark: LiveMark, context: StaleMarkContext): StaleMarkDecision {
   const age = context.now - mark.beat;
   if (mark.bfcache === true) return age > context.frozenStaleMs ? { action: "clear" } : { action: "keep" };
   if (mark.id === context.previousLoadId) {
-    if (context.wasDiscarded) return { action: "report", verdict: "discard", basis: "wasDiscarded" };
-    return { action: "report", verdict: "crash", basis: "same-tab" };
+    if (context.wasDiscarded === true) return { action: "check", verdict: "discard", basis: "wasDiscarded" };
+    if (context.wasDiscarded === undefined && mark.state !== "visible") return { action: "check", verdict: "discard", basis: "inferred" };
+    return { action: "check", verdict: "crash", basis: "same-tab" };
   }
   const limit =
     mark.state === "visible" ? context.visibleStaleMs : mark.state === "hidden" ? context.hiddenStaleMs : context.frozenStaleMs;
@@ -126,6 +146,12 @@ export type LiveMarkChannel = {
   close(): void;
 };
 
+/** The part of `navigator.locks` (the Web Locks API) that the live mark uses. */
+export type LiveMarkLocks = {
+  request(name: string, options: { ifAvailable?: boolean }, callback: (lock: unknown) => unknown): Promise<unknown>;
+  query(): Promise<{ held?: ReadonlyArray<{ name?: string }> }>;
+};
+
 /** The timer functions that the live mark uses. */
 export type LiveMarkTimers = {
   setInterval(callback: () => void, ms: number): unknown;
@@ -137,7 +163,7 @@ export type LiveMarkTimers = {
 export type LiveMarkDocument = LifecycleDocument & { wasDiscarded?: boolean };
 
 export type LiveMarkOptions = {
-  /** The prefix of the storage keys and the name of the channel. The default is `plt.live.`. */
+  /** The prefix of the storage keys, the lock names and the name of the channel. The default is `plt.live.`. */
   prefix?: string;
   /** The time between two beats, in milliseconds. The default is 5000. */
   beatMs?: number;
@@ -151,6 +177,13 @@ export type LiveMarkOptions = {
   sample?: () => Readonly<Record<string, number>> | undefined;
   /** The number of action kinds in the mark. The default is 5. */
   maxActions?: number;
+  /**
+   * The live mark starts this function when a different load reported the
+   * mark of this load, but this load continued. Then it writes the mark again
+   * with `revived`. A load that ends before its next write starts the
+   * function at its end, and writes no mark.
+   */
+  onRevived?: (mark: LiveMark) => void;
   /** The default is `globalThis.document`. */
   document?: LiveMarkDocument;
   /** The default is `globalThis`. */
@@ -161,6 +194,8 @@ export type LiveMarkOptions = {
   localStorage?: LiveMarkStorage;
   /** The default is `globalThis.sessionStorage`. */
   sessionStorage?: LiveMarkSessionStorage;
+  /** The default is `navigator.locks`. Give `null` for no locks. */
+  locks?: LiveMarkLocks | null;
   /** This function opens the channel of the pings. The default opens a `BroadcastChannel`. Give `null` for no channel. */
   openChannel?: ((name: string) => LiveMarkChannel) | null;
   /** The default is the timers of `globalThis`. */
@@ -179,19 +214,20 @@ export type LiveMarkHandle = {
   readonly loadId: string;
   /** The id of the last load of this tab, before this load. */
   readonly previousLoadId: string | undefined;
-  /** The value of `document.wasDiscarded` at the start. */
-  readonly wasDiscarded: boolean;
+  /** The value of `document.wasDiscarded` at the start. It is `undefined` when the browser does not have it. */
+  readonly wasDiscarded: boolean | undefined;
   /** This method records the kind of a user action, for example `zoom`. It ignores a kind that is not a short token. */
   action(kind: string): void;
   /** This method writes the mark at once. */
   beat(): void;
   /**
    * This method classifies the marks of the other loads. It removes each
-   * mark that it reports. Thus it reports each mark one time only.
+   * mark that it reports as a crash or a discard. With Web Locks, it reports
+   * each mark one time at most. Without them, this is a best effort.
    */
   collectStale(): Promise<StaleMarkReport[]>;
-  /** True when a different load removed the mark of this load. Then this load writes no mark. */
-  isTaken(): boolean;
+  /** True when a different load reported the mark of this load, and this load wrote it again. */
+  isRevived(): boolean;
   /** This method removes the mark and stops the beats. */
   stop(): void;
 };
@@ -293,9 +329,12 @@ function unref(handle: unknown): void {
   (handle as { unref?: () => void } | null | undefined)?.unref?.();
 }
 
-function withoutClaim(mark: LiveMark): LiveMark {
-  const { claim: _claim, ...rest } = mark;
-  return rest;
+/** This function gives the mark with no fields of the classifiers. */
+function ownFields(mark: LiveMark): LiveMark {
+  const own: LiveMark = { ...mark };
+  delete own.claim;
+  delete own.hang;
+  return own;
 }
 
 type Globals = {
@@ -305,6 +344,7 @@ type Globals = {
   BroadcastChannel?: new (name: string) => LiveMarkChannel;
   location?: { pathname?: string };
   crypto?: { randomUUID?: () => string };
+  navigator?: { locks?: LiveMarkLocks };
 } & Partial<LiveMarkTimers>;
 
 /** This function reads a storage of the page. The read throws when the browser blocks the storage. */
@@ -344,6 +384,14 @@ function defaultChannel(name: string): LiveMarkChannel | undefined {
   }
 }
 
+function defaultLocks(): LiveMarkLocks | undefined {
+  try {
+    return (globalThis as Globals).navigator?.locks;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * This function starts the live mark of the current load. It gives
  * `undefined` where there is no `document` or no `localStorage`, and then it
@@ -354,6 +402,10 @@ function defaultChannel(name: string): LiveMarkChannel | undefined {
  * page can come back. A `pagehide` without `persisted` removes it. The tab
  * keeps the id of its last load in `sessionStorage`. Thus the next load of
  * the tab finds the mark of a crash.
+ *
+ * Where the browser has Web Locks, the load holds the lock
+ * `<prefix>load:<id>` while it is alive. The load releases it in the
+ * back/forward cache.
  *
  * A page starts one live mark. Then it uses `collectStale()` to get the
  * marks of the loads that ended with no clean end.
@@ -369,8 +421,10 @@ export function startLiveMark(options: LiveMarkOptions = {}): LiveMarkHandle | u
   const timers: LiveMarkTimers = foundTimers;
 
   const session = options.sessionStorage ?? globalStorage("sessionStorage");
+  const locks = options.locks === null ? undefined : (options.locks ?? defaultLocks());
   const prefix = options.prefix ?? DEFAULT_PREFIX;
   const markPrefix = `${prefix}mark:`;
+  const lockName = (id: string): string => `${prefix}load:${id}`;
   const tabKey = `${prefix}tab`;
   const beatMs = options.beatMs ?? DEFAULT_BEAT_MS;
   const hiddenStaleMs = options.hiddenStaleMs ?? DEFAULT_HIDDEN_STALE_MS;
@@ -381,7 +435,8 @@ export function startLiveMark(options: LiveMarkOptions = {}): LiveMarkHandle | u
   const readPath = options.path ?? (() => globals.location?.pathname ?? "/");
   const loadId = (options.randomId ?? defaultRandomId)();
   const key = `${markPrefix}${loadId}`;
-  const wasDiscarded = document.wasDiscarded === true;
+  // Only Chromium has document.wasDiscarded
+  const wasDiscarded = "wasDiscarded" in document ? document.wasDiscarded === true : undefined;
 
   const storedPrevious = session ? safeGet(session, tabKey) : undefined;
   const previousLoadId = typeof storedPrevious === "string" && storedPrevious !== "" ? storedPrevious : undefined;
@@ -394,9 +449,13 @@ export function startLiveMark(options: LiveMarkOptions = {}): LiveMarkHandle | u
   const start = now();
   let state: LiveMarkState = markState(lifecycle.getState());
   let bfcache = false;
+  /** True when the last write of this load put `bfcache` in the mark. */
+  let wroteBfcache = false;
   let written = false;
-  let taken = false;
+  let revived = false;
   let stopped = false;
+  let lockHeld = false;
+  let lockToken: { release: () => void } | undefined;
   const actions: string[] = [];
   const pongs = new Set<string>();
   const checking = new Set<string>();
@@ -416,30 +475,94 @@ export function startLiveMark(options: LiveMarkOptions = {}): LiveMarkHandle | u
     }
   };
 
-  const write = (): void => {
-    if (stopped) return;
-    // A different load reported this mark. Do not write it again: each mark gets one report or one removal
-    if (written && safeGet(local, key) === null) {
-      taken = true;
-      shutdown();
-      return;
-    }
+  /**
+   * This function gives true when a different load reported the mark of this
+   * load since its last write. An eviction from the cache is not a report.
+   */
+  const reportedSinceWrite = (): boolean => {
+    if (!written || wroteBfcache || safeGet(local, key) !== null) return false;
+    revived = true;
+    return true;
+  };
+
+  const buildMark = (): LiveMark => {
     const mark: LiveMark = { v: 1, id: loadId, path: path(), start, beat: now(), state };
     if (bfcache) mark.bfcache = true;
+    if (lockHeld) mark.lock = true;
+    if (revived) mark.revived = true;
     const values = sample();
     if (values) mark.sample = values;
     if (actions.length > 0) mark.actions = [...actions];
-    if (safeSet(local, key, JSON.stringify(mark))) written = true;
+    return mark;
+  };
+
+  const notifyRevived = (mark: LiveMark): void => {
+    try {
+      options.onRevived?.(mark);
+    } catch {
+      // An error of the callback does not stop the mark
+    }
+  };
+
+  const write = (): void => {
+    if (stopped) return;
+    const revivedNow = reportedSinceWrite();
+    const mark = buildMark();
+    if (safeSet(local, key, JSON.stringify(mark))) {
+      written = true;
+      wroteBfcache = bfcache;
+    }
+    if (revivedNow) notifyRevived(mark);
+  };
+
+  const acquireLock = (): void => {
+    if (!locks || lockToken || stopped) return;
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const token = { release };
+    lockToken = token;
+    try {
+      locks
+        .request(lockName(loadId), {}, () => {
+          // The load released the lock before the browser granted it
+          if (lockToken !== token) return undefined;
+          lockHeld = true;
+          write();
+          return held;
+        })
+        .catch(() => {
+          if (lockToken === token) lockToken = undefined;
+        });
+    } catch {
+      lockToken = undefined;
+    }
+  };
+
+  const releaseLock = (): void => {
+    const token = lockToken;
+    lockToken = undefined;
+    lockHeld = false;
+    token?.release();
   };
 
   const channel = options.openChannel === null ? undefined : (options.openChannel ?? defaultChannel)(`${prefix}ping`);
   unref(channel);
+  const post = (message: unknown): void => {
+    if (stopped || !channel) return;
+    try {
+      channel.postMessage(message);
+    } catch {
+      // The channel is closed
+    }
+  };
   const onMessage = (event: { data?: unknown }): void => {
     const message = event.data as Message | null | undefined;
     if (typeof message !== "object" || message === null || message.to !== loadId || typeof message.from !== "string") return;
     if (message.kind === PING) {
       write();
-      if (!stopped) channel?.postMessage({ kind: PONG, to: message.from, from: loadId });
+      post({ kind: PONG, to: message.from, from: loadId });
     } else if (message.kind === PONG) {
       pongs.add(message.from);
     }
@@ -452,18 +575,26 @@ export function startLiveMark(options: LiveMarkOptions = {}): LiveMarkHandle | u
       return;
     }
     // A restore from the back/forward cache: this load is again the current load of the tab
-    if (bfcache || transition.trigger === "pageshow") claimTab();
+    const restored = bfcache || transition.trigger === "pageshow";
+    if (restored) claimTab();
     bfcache = transition.trigger === "pagehide" && transition.to === "frozen";
+    // A held lock can stop the back/forward cache. The load takes it again after the restore
+    if (bfcache) releaseLock();
     state = markState(transition.to);
     write();
+    if (restored && !bfcache) acquireLock();
   });
 
   const interval = timers.setInterval(write, beatMs);
   unref(interval);
 
-  function shutdown(): void {
+  function stop(): void {
     if (stopped) return;
+    // A load that a different load reported can end before its next beat. It tells about the revival at its end
+    if (reportedSinceWrite()) notifyRevived(buildMark());
+    else if (written) safeRemove(local, key);
     stopped = true;
+    releaseLock();
     timers.clearInterval(interval);
     unsubscribe();
     if (channel) {
@@ -472,25 +603,91 @@ export function startLiveMark(options: LiveMarkOptions = {}): LiveMarkHandle | u
     }
   }
 
-  function stop(): void {
-    if (stopped) return;
-    if (written && !taken) safeRemove(local, key);
-    shutdown();
-  }
-
-  const report = (mark: LiveMark, verdict: StaleVerdict, basis: StaleBasis, at: number): StaleMarkReport => ({
+  const report = (mark: LiveMark, verdict: StaleVerdict, basis: StaleBasis, probe: StaleProbe, at: number): StaleMarkReport => ({
     verdict,
     basis,
-    mark: withoutClaim(mark),
+    probe,
+    mark: ownFields(mark),
     age: Math.max(0, at - mark.beat),
   });
 
+  const readMark = (markKey: string): LiveMark | undefined => {
+    const text = safeGet(local, markKey);
+    return typeof text === "string" ? parseLiveMark(text) : undefined;
+  };
+
+  /** This function gives true when a load holds its lock, false when it does not, and `undefined` when it is not known. */
+  const lockHeldBy = async (id: string): Promise<boolean | undefined> => {
+    if (!locks) return undefined;
+    try {
+      const snapshot = await locks.query();
+      return (snapshot.held ?? []).some((lock) => lock.name === lockName(id));
+    } catch {
+      return undefined;
+    }
+  };
+
+  /** This function starts `task` in the claim lock of a mark. It gives `undefined` when a different load holds that lock. */
+  const withClaim = async <T>(markKey: string, task: () => Promise<T | undefined>): Promise<T | undefined> => {
+    if (!locks) return task();
+    let ran = false;
+    try {
+      let result: T | undefined;
+      await locks.request(`${prefix}claim:${markKey}`, { ifAvailable: true }, async (lock) => {
+        if (!lock) return;
+        ran = true;
+        result = await task();
+      });
+      return result;
+    } catch {
+      // The browser refused the lock request, for example in an opaque origin
+      return ran ? undefined : task();
+    }
+  };
+
+  const ping = async (id: string): Promise<boolean> => {
+    pongs.delete(id);
+    post({ kind: PING, to: id, from: loadId });
+    // No unref: the caller waits for this timer
+    await new Promise<void>((resolve) => timers.setTimeout(resolve, pingTimeoutMs));
+    return pongs.delete(id);
+  };
+
+  const check = (markKey: string, seen: LiveMark, decision: Extract<StaleMarkDecision, { action: "check" }>): Promise<StaleMarkReport | undefined> =>
+    withClaim(markKey, async () => {
+      const first = readMark(markKey);
+      // The owner removed or wrote its mark, or a different load reported it
+      if (!first || first.beat !== seen.beat) return undefined;
+      // The claim keeps the beat. A write of the owner removes the claim and changes the beat
+      const claimed: LiveMark = { ...first, claim: loadId };
+      if (!safeSet(local, markKey, JSON.stringify(claimed))) return undefined;
+
+      const held = first.lock === true ? await lockHeldBy(first.id) : undefined;
+      const answered = held === false ? false : await ping(first.id);
+      const current = readMark(markKey);
+      if (!current || current.claim !== loadId) return undefined;
+      const unclaimed = ownFields(current);
+      if (answered || current.beat !== first.beat) {
+        if (current.hang !== undefined) unclaimed.hang = current.hang;
+        safeSet(local, markKey, JSON.stringify(unclaimed));
+        return undefined;
+      }
+      const at = now();
+      if (held === true) {
+        // The load is alive, but it does not answer: a hang. Report each hang one time
+        safeSet(local, markKey, JSON.stringify({ ...unclaimed, hang: current.beat }));
+        if (current.hang === current.beat) return undefined;
+        const basis = current.id === previousLoadId ? "same-tab" : "other-tab";
+        return report(current, "hang", basis, "lock", at);
+      }
+      safeRemove(local, markKey);
+      return report(current, decision.verdict, decision.basis, held === false ? "lock" : "ping", at);
+    });
+
   async function collectStale(): Promise<StaleMarkReport[]> {
-    const reports: StaleMarkReport[] = [];
-    const checks: Array<{ markKey: string; mark: LiveMark; verdict: StaleVerdict }> = [];
-    const at = now();
+    const pending: Array<Promise<StaleMarkReport | undefined>> = [];
     const context: StaleMarkContext = {
-      now: at,
+      now: now(),
       previousLoadId,
       wasDiscarded,
       visibleStaleMs: 3 * beatMs,
@@ -507,44 +704,21 @@ export function startLiveMark(options: LiveMarkOptions = {}): LiveMarkHandle | u
         continue;
       }
       const decision = classifyStaleMark(mark, context);
-      if (decision.action === "clear") {
-        safeRemove(local, markKey);
-      } else if (decision.action === "report") {
-        // Remove first: a different load that examines the mark then finds no mark
-        safeRemove(local, markKey);
-        reports.push(report(mark, decision.verdict, decision.basis, at));
-      } else if (decision.action === "check") {
-        // The claim keeps the beat. A write of the owner removes the claim and changes the beat
-        if (!safeSet(local, markKey, JSON.stringify({ ...mark, claim: loadId }))) continue;
-        checking.add(markKey);
-        pongs.delete(mark.id);
-        checks.push({ markKey, mark, verdict: decision.verdict });
-        channel?.postMessage({ kind: PING, to: mark.id, from: loadId });
-      }
+      if (decision.action === "clear") safeRemove(local, markKey);
+      if (decision.action !== "check") continue;
+      checking.add(markKey);
+      pending.push(
+        check(markKey, mark, decision).finally(() => {
+          checking.delete(markKey);
+        }),
+      );
     }
-    if (checks.length === 0) return reports;
-
-    await new Promise<void>((resolve) => unref(timers.setTimeout(resolve, pingTimeoutMs)));
-    const end = now();
-    for (const { markKey, mark, verdict } of checks) {
-      checking.delete(markKey);
-      const answered = pongs.delete(mark.id);
-      const text = safeGet(local, markKey);
-      // The owner removed its mark, or a different load reported it
-      if (typeof text !== "string") continue;
-      const current = parseLiveMark(text);
-      if (!current || current.claim !== loadId) continue;
-      if (answered || current.beat !== mark.beat) {
-        safeSet(local, markKey, JSON.stringify(withoutClaim(current)));
-        continue;
-      }
-      safeRemove(local, markKey);
-      reports.push(report(current, verdict, "other-tab", end));
-    }
-    return reports;
+    const results = await Promise.all(pending);
+    return results.filter((result): result is StaleMarkReport => result !== undefined);
   }
 
   write();
+  acquireLock();
 
   return {
     loadId,
@@ -557,7 +731,7 @@ export function startLiveMark(options: LiveMarkOptions = {}): LiveMarkHandle | u
     },
     beat: write,
     collectStale,
-    isTaken: () => taken,
+    isRevived: () => revived,
     stop,
   };
 }
