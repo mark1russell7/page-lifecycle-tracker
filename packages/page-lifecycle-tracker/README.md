@@ -91,6 +91,40 @@ addEventListener("pagehide", (event) => {
 
 The tracker handles each event object one time. Its own listener then ignores the event.
 
+### Find a crash at the next load
+
+A crashed tab sends no telemetry. The entry `page-lifecycle-tracker/live-mark` keeps a live mark of each load in `localStorage`. A clean end removes the mark. Thus the next load finds the mark of a crash or a discard.
+
+```ts
+import { startLiveMark } from "page-lifecycle-tracker/live-mark";
+
+const live = startLiveMark({
+  sample: () => ({ domNodes: document.getElementsByTagName("*").length }),
+});
+live?.action("zoom"); // a short token, never typed text
+
+for (const { verdict, basis, mark, age } of (await live?.collectStale()) ?? []) {
+  send({ event: `page.${verdict}`, basis, path: mark.path, state: mark.state, age });
+}
+```
+
+The mark holds the path with no query string and no hash, and the time of the last beat. It also holds the state (`visible`, `hidden` or `frozen`), the sample and the kinds of the last actions.
+
+| Mark | Verdict | Basis | When |
+|---|---|---|---|
+| Of the same tab, and `document.wasDiscarded` is true | `discard` | `wasDiscarded` | At once |
+| Of the same tab, with no discard | `crash` | `same-tab` | At once |
+| Of a different tab, visible | `crash` | `other-tab` | After 3 beats and a ping with no answer |
+| Of a different tab, hidden | `crash` | `other-tab` | After 15 minutes and a ping with no answer |
+| Of a different tab, frozen | `discard` | `other-tab` | After 24 hours and a ping with no answer |
+| In the back/forward cache | no report | | Removed after 24 hours |
+
+- Each tab keeps the id of its last load in `sessionStorage`. The `same-tab` evidence is strong. The `other-tab` evidence is weaker.
+- Chrome throttles the timers of a hidden tab, and a frozen tab operates no timers. Thus a hidden or frozen mark of a different tab becomes stale only after a long time.
+- A long hang of the main thread looks like a crash. Thus the classifier pings the load on a `BroadcastChannel` before it reports a mark of a different tab.
+- The classifier removes each mark that it reports. A load whose mark was reported writes no mark again (`isTaken()`). Thus each mark gets one report or one removal.
+- `startLiveMark()` gives `undefined` where there is no `document` or no `localStorage`. Its timers do not keep a process alive.
+
 ## API
 
 | Export | What it does |
@@ -102,6 +136,15 @@ The tracker handles each event object one time. Its own listener then ignores th
 | `summarizeTransitions(transitions)` | Gives `wasHidden`, `wasFrozen`, `wasTerminated`, `wasRestoredFromBFCache`, `wasFocused`, `wasBlurred` and `transitionCount`. |
 | `eventTime(event, now)` | The `timeStamp` of an event, or `now` when the time stamp is not in `performance.now()` time. |
 | `resetSharedPageLifecycle()` | Removes and disposes of the shared tracker. Tests use it. |
+
+The entry `page-lifecycle-tracker/live-mark`:
+
+| Export | What it does |
+|---|---|
+| `startLiveMark(options?)` | Starts the live mark of the load. Gives a handle: `loadId`, `previousLoadId`, `wasDiscarded`, `action(kind)`, `beat()`, `collectStale()`, `isTaken()`, `stop()`. |
+| `classifyStaleMark(mark, context)` | Gives the decision about a mark of a different load: `keep`, `clear`, `report` or `check`. It has no side effects. |
+| `parseLiveMark(text)` | Reads a mark from its JSON text. |
+| `cleanPath(path)` | Removes the query string and the hash of a path. |
 
 ## The states
 
