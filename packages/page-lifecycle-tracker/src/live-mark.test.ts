@@ -596,6 +596,36 @@ describe("collectStale", () => {
     expect(await world.collect(other)).toMatchObject([{ verdict: "crash", probe: "lock", mark: { id: hung.handle.loadId } }]);
   });
 
+  it("does not report a hidden load that holds its lock, also after a long pause, and sends no ping", async () => {
+    const world = createWorld({}, { locks: true });
+    const suspended = world.openPage(createFakeStorage());
+    await flushMicrotasks();
+    suspended.hide();
+    suspended.pause(true); // A suspended background tab: no timers and no messages, but the browser keeps the lock
+    const other = world.openPage(createFakeStorage());
+    world.clock.advance(20 * MINUTE);
+    expect(await world.collect(other)).toEqual([]);
+    const kept = world.markOf(suspended.handle.loadId);
+    expect(kept).toMatchObject({ state: "hidden", lock: true });
+    expect(kept?.claim).toBeUndefined();
+    expect(kept?.hang).toBeUndefined();
+    expect(world.hub.sent).toEqual([]);
+  });
+
+  it("looks again at the next collection before it reports a hang of a load of the same tab", async () => {
+    const world = createWorld({}, { locks: true });
+    const session = createFakeStorage();
+    const original = world.openPage(session);
+    await flushMicrotasks();
+    original.pause(true); // The original hangs while it is visible
+    const copy = createFakeStorage();
+    for (const [name, value] of session.entries()) copy.setItem(name, value);
+    const duplicate = world.openPage(copy);
+    expect(await world.collect(duplicate)).toEqual([]);
+    expect(world.hub.sent).toEqual([]);
+    expect(await world.collect(duplicate)).toMatchObject([{ verdict: "hang", basis: "same-tab", probe: "lock" }]);
+  });
+
   it("uses the ping when the browser refuses the Web Locks requests", async () => {
     const refused = {
       request: () => Promise.reject(new Error("SecurityError")),

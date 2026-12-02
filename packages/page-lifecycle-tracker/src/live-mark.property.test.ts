@@ -37,6 +37,8 @@ type Page = {
   /** A main-thread hang: no timers and no messages, with no event. */
   hung: boolean;
   wasHung: boolean;
+  /** True when the page hung while it was visible. Only such a page can get a hang report. */
+  wasHungVisible: boolean;
 };
 
 type Tab = { session: FakeStorage; page: Page | undefined; cache: Page[]; discarded: boolean };
@@ -115,6 +117,7 @@ function createWorld(withLocks: boolean) {
       frozen: false,
       hung: false,
       wasHung: false,
+      wasHungVisible: false,
     };
     pages.push(page);
     tab.page = page;
@@ -138,6 +141,7 @@ function createWorld(withLocks: boolean) {
   const hang = (page: Page, hung: boolean): void => {
     page.hung = hung;
     if (hung) page.wasHung = true;
+    if (hung && page.document.visibilityState === "visible") page.wasHungVisible = true;
     page.timers.paused = hung || page.frozen;
     for (const channel of page.channels) channel.muted = hung || page.frozen;
   };
@@ -329,7 +333,8 @@ describe("the live mark of each load (property)", () => {
             expect(creates.get(page.id), label).toBe(1);
             expect(ends, label).toHaveLength(died ? 1 : 0);
             expect(page.revivals, label).toBe(0);
-            if (hangs.length > 0) expect(page.wasHung, label).toBe(true);
+            // A hidden or frozen load that holds its lock is alive and idle. Only a visible hang gets a report
+            if (hangs.length > 0) expect(page.wasHungVisible, label).toBe(true);
           } else {
             // A long hang looks like a crash. The load tells about each false report with a revival
             expect(hangs, label).toEqual([]);

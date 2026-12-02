@@ -119,13 +119,14 @@ The mark holds the path with no query string and no hash, and the time of the la
 | Of a different tab, visible | `crash` | `other-tab` | After 3 beats and a probe |
 | Of a different tab, hidden | `crash` | `other-tab` | After 15 minutes and a probe |
 | Of a different tab, frozen | `discard` | `other-tab` | After 24 hours and a probe |
-| Of a load that holds its Web Lock, but does not answer | `hang` | `same-tab` or `other-tab` | One report for each hang. The mark stays |
+| Visible, of a load that holds its Web Lock, but does not answer | `hang` | `same-tab` or `other-tab` | One report for each hang. The mark stays |
+| Hidden or frozen, of a load that holds its Web Lock | no report | | The load is alive. A suspended or frozen tab answers no ping |
 | In the back/forward cache | no report | | Removed after 24 hours |
 
 - Each tab keeps the id of its last load in `sessionStorage`. The `same-tab` evidence is strong. The `other-tab` evidence is weaker.
 - A duplicated tab copies `sessionStorage`. Thus the classifier also probes a mark of the same tab, because its load can be alive in the original tab.
 - The probe: where the browser has Web Locks, each load holds the lock `plt.live.load:<id>` while it is alive. A free lock tells that the load ended (`probe: "lock"`). Without the lock, the classifier pings the load on a `BroadcastChannel` and waits one beat (`probe: "ping"`).
-- A held lock with no answer to the ping is a `hang`. A long hang of the main thread looks like a crash where the browser has no Web Locks.
+- A visible load that holds its lock, but does not answer the ping, is a `hang`. The lock of a crashed load can stay held for a short time. Thus for a load of the same tab, the classifier looks again at its next collection. A long hang of the main thread looks like a crash where the browser has no Web Locks.
 - Chrome throttles the timers of a hidden tab, and a frozen tab operates no timers. Thus a hidden or frozen mark of a different tab becomes stale only after a long time.
 - The classifier removes each mark that it reports as a crash or a discard. A load that continues after a report writes its mark again with `revived: true`, and starts `onRevived`. Send a retraction of the report from it.
 - With Web Locks, the classifier takes the lock `plt.live.claim:<key>` for each mark. Thus each mark gets one report at most. Without Web Locks, this is a best effort.

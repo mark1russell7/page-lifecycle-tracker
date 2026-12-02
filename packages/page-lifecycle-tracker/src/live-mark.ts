@@ -459,6 +459,8 @@ export function startLiveMark(options: LiveMarkOptions = {}): LiveMarkHandle | u
   const actions: string[] = [];
   const pongs = new Set<string>();
   const checking = new Set<string>();
+  /** The beats of the marks of this tab whose lock was held at their first check. */
+  const heldOnce = new Set<string>();
 
   const path = (): string => {
     try {
@@ -658,11 +660,23 @@ export function startLiveMark(options: LiveMarkOptions = {}): LiveMarkHandle | u
       const first = readMark(markKey);
       // The owner removed or wrote its mark, or a different load reported it
       if (!first || first.beat !== seen.beat) return undefined;
+      const held = first.lock === true ? await lockHeldBy(first.id) : undefined;
+      if (held === true) {
+        // A suspended or frozen tab keeps its lock and answers no ping, but it is alive. Only a visible load can hang
+        if (first.state !== "visible") return undefined;
+        // After a crash, the lock of the last load of this tab can stay held for a short time. The next collection looks again
+        const beatKey = `${markKey}@${first.beat}`;
+        if (first.id === previousLoadId && !heldOnce.has(beatKey)) {
+          heldOnce.add(beatKey);
+          return undefined;
+        }
+      }
+      const fresh = readMark(markKey);
+      if (!fresh || fresh.beat !== seen.beat) return undefined;
       // The claim keeps the beat. A write of the owner removes the claim and changes the beat
-      const claimed: LiveMark = { ...first, claim: loadId };
+      const claimed: LiveMark = { ...fresh, claim: loadId };
       if (!safeSet(local, markKey, JSON.stringify(claimed))) return undefined;
 
-      const held = first.lock === true ? await lockHeldBy(first.id) : undefined;
       const answered = held === false ? false : await ping(first.id);
       const current = readMark(markKey);
       if (!current || current.claim !== loadId) return undefined;
