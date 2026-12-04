@@ -1,9 +1,11 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { colorTokens, headTags, PRERENDERED_ATTRIBUTE, type StaticRoute } from "@mark1russell7/site-pages";
 import { describe, expect, it } from "vitest";
-import { contentRoutes, homeRoute, NOT_FOUND_TITLE, notFoundHtml, routeFiles, routeHtml, siteRoutes } from "./static-routes.ts";
+import { PRERENDERED_ATTRIBUTE as APP_PRERENDERED_ATTRIBUTE } from "../src/lib/readiness.ts";
+import { articleSection, contentRoutes, homeRoute, NOT_FOUND_TITLE, siteFacts, siteHeadOptions, siteRoutes, STATIC_SITE } from "./static-routes.ts";
 
 const TEMPLATE = `<!doctype html><html><head><meta name="description" content="The site &amp; more." /><title>page-lifecycle-tracker: Page Lifecycle API state for JavaScript</title></head><body><div id="root"></div></body></html>`;
 
@@ -20,9 +22,9 @@ async function contentDir(): Promise<string> {
 describe("static routes", () => {
   it("gives the content pages the paths and the titles of the content registry, in path order, without drafts", async () => {
     expect(await contentRoutes(await contentDir())).toEqual([
-      { path: "docs", title: "Documentation – page-lifecycle-tracker", heading: "Documentation", description: "The start." },
-      { path: "docs/concepts", title: "Concepts – page-lifecycle-tracker", heading: "Concepts" },
-      { path: "docs/concepts/marks", title: "Marks – page-lifecycle-tracker", heading: "Marks" },
+      { path: "docs", title: "Documentation – page-lifecycle-tracker", heading: "Documentation", description: "The start.", section: "Docs" },
+      { path: "docs/concepts", title: "Concepts – page-lifecycle-tracker", heading: "Concepts", section: "Docs" },
+      { path: "docs/concepts/marks", title: "Marks – page-lifecycle-tracker", heading: "Marks", section: "Concepts" },
     ]);
   });
 
@@ -54,23 +56,53 @@ describe("static routes", () => {
     }
   });
 
-  it("puts the title and the description of the route into the HTML, with escapes", () => {
-    const html = routeHtml(TEMPLATE, { path: "x", title: 'A <b> & "c" – plt', heading: "A", description: "Why 1 < 2 costs $1 and $&" });
-    expect(html).toContain("<title>A &lt;b&gt; &amp; &quot;c&quot; – plt</title>");
-    expect(html).toContain('<meta name="description" content="Why 1 &lt; 2 costs $1 and $&amp;" />');
-    expect(html).toContain('<div id="root"></div>');
-    expect(routeHtml(TEMPLATE, { path: "x", title: "T", heading: "T" })).toContain('content="The site &amp; more."');
-  });
-
   it("gives the 404 page its title and noindex, and no description", () => {
-    const html = notFoundHtml(TEMPLATE);
+    const html = STATIC_SITE.notFound?.(TEMPLATE) ?? "";
+    expect(NOT_FOUND_TITLE).toBe("Page not found – page-lifecycle-tracker");
     expect(html).toContain(`<title>${NOT_FOUND_TITLE}</title>`);
     expect(html).toContain('<meta name="robots" content="noindex" />');
     expect(html).not.toContain('name="description"');
   });
 
-  it("writes a file for the path and a file for the path with a slash at the end", () => {
-    expect(routeFiles({ path: "docs/concepts", title: "C", heading: "C" })).toEqual(["docs/concepts.html", "docs/concepts/index.html"]);
-    expect(routeFiles({ path: "", title: "Home", heading: "Home" })).toEqual(["index.html"]);
+  it("gives each content page the group of its folder", () => {
+    expect(articleSection("docs/concepts/marks")).toBe("Concepts");
+    expect(articleSection("docs/api")).toBe("Docs");
+    expect(articleSection("docs")).toBe("Docs");
+  });
+});
+
+describe("static site", () => {
+  const library = { description: "The library.", homepage: "https://owner.github.io/plt/", license: "MIT", version: "1.2.3", author: "A. Author", keywords: ["page lifecycle"] };
+  const site = siteFacts(library, undefined);
+  const marks: StaticRoute = { path: "docs/concepts/marks", title: "Marks – page-lifecycle-tracker", heading: "Marks", section: "Concepts" };
+
+  it("takes the facts of the site from the package.json of the library, and SITE_URL before the home page", () => {
+    expect(site).toMatchObject({ url: "https://owner.github.io/plt/", name: "page-lifecycle-tracker", softwareDescription: "The library.", version: "1.2.3", author: "A. Author" });
+    expect(siteFacts(library, "https://example.com/docs").url).toBe("https://example.com/docs/");
+    expect(siteFacts({}, undefined)).toMatchObject({ url: "http://localhost/", license: "MIT" });
+  });
+
+  it("gives a content page its section and the text alternative of its diagram", () => {
+    const tags = headTags(marks, [marks], site, siteHeadOptions("Fallback.", true));
+    expect(tags).toContain('<meta property="article:section" content="Concepts" />');
+    expect(tags).toMatch(/<meta property="og:image:alt" content="Marks, a page of the page-lifecycle-tracker documentation\. A state diagram[^"]+" \/>/);
+  });
+
+  it("names no image when the build makes no images", () => {
+    const tags = headTags(marks, [marks], site, siteHeadOptions("Fallback.", false));
+    expect(tags).not.toContain("og:image");
+    expect(tags).toContain('<meta name="twitter:card" content="summary" />');
+  });
+
+  it("finds each color of styles/tokens.css one time, with the state colors", async () => {
+    const tokens = colorTokens(await readFile(new URL("../src/styles/tokens.css", import.meta.url), "utf8"));
+    expect(tokens).toContainEqual(["#0f8a5f", "--state-active"]);
+    expect(tokens).toContainEqual(["#6b56e0", "--state-hidden"]);
+    expect(new Set(tokens.map(([color]) => color)).size).toBe(tokens.length);
+  });
+
+  // The app finds the HTML of the build through this attribute (refer to `src/app/prerender-handoff.ts`).
+  it("marks a prerendered page with the attribute that the app reads", () => {
+    expect(APP_PRERENDERED_ATTRIBUTE).toBe(PRERENDERED_ATTRIBUTE);
   });
 });
