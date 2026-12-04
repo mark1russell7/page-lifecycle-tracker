@@ -1,90 +1,102 @@
+/*
+ * The element rules of the site are in the layer `base`. The stylesheet of the
+ * React kit of site-pages has no layer, so a part keeps its own link and button
+ * styles over an element rule. Each selector of the kit starts with the class of
+ * its part. A class of the site wins when it has the same specificity, because
+ * it comes after the kit.
+ */
+@layer base;
+
 @import "./tokens.css";
+@import "@mark1russell7/site-pages/react.css";
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
 
-html {
-  -webkit-text-size-adjust: 100%;
-  text-size-adjust: 100%;
-  scroll-padding-top: calc(var(--header-height) + var(--space-4));
-}
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    scroll-padding-top: calc(var(--header-height) + var(--space-4));
+  }
 
-body {
-  margin: 0;
-  min-height: 100vh;
-  background: var(--color-page);
-  color: var(--color-ink);
-  font-family: var(--font-sans);
-  font-size: var(--text-base);
-  line-height: 1.6;
-  font-optical-sizing: auto;
-  text-rendering: optimizeLegibility;
-}
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--color-page);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: 1.6;
+    font-optical-sizing: auto;
+    text-rendering: optimizeLegibility;
+  }
 
-img,
-video {
-  max-width: 100%;
-  height: auto;
-}
+  img,
+  video {
+    max-width: 100%;
+    height: auto;
+  }
 
-h1,
-h2,
-h3,
-h4 {
-  line-height: 1.2;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  text-wrap: balance;
-}
+  h1,
+  h2,
+  h3,
+  h4 {
+    line-height: 1.2;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
 
-p {
-  text-wrap: pretty;
-}
+  p {
+    text-wrap: pretty;
+  }
 
-a {
-  color: var(--color-accent);
-  text-decoration-line: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.18em;
-}
+  a {
+    color: var(--color-accent);
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.18em;
+  }
 
-a:hover {
-  color: var(--color-accent-strong);
-  text-decoration-thickness: 2px;
-}
+  a:hover {
+    color: var(--color-accent-strong);
+    text-decoration-thickness: 2px;
+  }
 
-:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-  border-radius: var(--radius-small);
-}
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+    border-radius: var(--radius-small);
+  }
 
-code,
-kbd,
-samp,
-pre {
-  font-family: var(--font-mono);
-  font-size: 0.9em;
-}
+  code,
+  kbd,
+  samp,
+  pre {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+  }
 
-/* A long name can break, so it does not make the page scroll sideways. */
-:not(pre) > code {
-  overflow-wrap: anywhere;
-}
+  /* A long name can break, so it does not make the page scroll sideways. */
+  :not(pre) > code {
+    overflow-wrap: anywhere;
+  }
 
-button,
-input,
-select,
-textarea {
-  font: inherit;
-  color: inherit;
-}
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
 
-table {
-  font-variant-numeric: tabular-nums;
+  table {
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 .visually-hidden {

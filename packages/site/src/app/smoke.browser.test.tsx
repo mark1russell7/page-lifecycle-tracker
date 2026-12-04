@@ -1,4 +1,5 @@
 import "../styles/global.css";
+import { createMemoryPreferenceStore } from "@mark1russell7/site-pages/react";
 import { createRoot, type Root } from "react-dom/client";
 import { createMemoryRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
@@ -6,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { siteContent } from "../content/site-content.ts";
 import { measureWindowOrder } from "../live/listener-order.ts";
-import { createMemoryPreferenceStore } from "../theme/theme.ts";
 import { createAppRoutes } from "./routes.tsx";
 import { SiteProviders, type SiteServices } from "./SiteProviders.tsx";
 

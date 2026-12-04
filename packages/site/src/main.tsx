@@ -2,6 +2,7 @@ import "@fontsource-variable/atkinson-hyperlegible-next/index.css";
 import "@fontsource-variable/atkinson-hyperlegible-mono/index.css";
 import "@mark1russell7/site-pages/scroll-cue.css";
 import "./styles/global.css";
+import { createBrowserPreferenceStore } from "@mark1russell7/site-pages/react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter } from "react-router";
@@ -11,7 +12,6 @@ import { createAppRoutes, routerBasename } from "./app/routes.tsx";
 import { SiteProviders } from "./app/SiteProviders.tsx";
 import { siteContent } from "./content/site-content.ts";
 import { getVisitStore } from "./live/visit.ts";
-import { createBrowserPreferenceStore } from "./theme/theme.ts";
 
 // The visit starts before the first render: the shared tracker of the real library records each transition from now on.
 getVisitStore();

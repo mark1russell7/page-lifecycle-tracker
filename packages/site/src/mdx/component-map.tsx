@@ -1,10 +1,9 @@
+import { Callout, Tab, Tabs } from "@mark1russell7/site-pages/react";
 import type { MDXComponents } from "mdx/types";
 import { createElement, lazy, Suspense, type ComponentType } from "react";
-import { Callout } from "../components/Callout.tsx";
 import { CodeBlock } from "../components/CodeBlock.tsx";
 import { MdxLink } from "../components/MdxLink.tsx";
 import { MarkdownTable } from "../components/ScrollTable.tsx";
-import { Tab, Tabs } from "../components/Tabs.tsx";
 import { LiveState } from "../live/LiveState.tsx";
 
 /** This function wraps a large component, so that its code loads only when a page uses it. */

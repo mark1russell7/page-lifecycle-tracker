@@ -1,6 +1,7 @@
+import { useContentRegistry } from "@mark1russell7/site-pages/react";
 import { Link, useParams } from "react-router";
 import { SITE_NAME } from "../../app/site.ts";
-import { useContentRegistry } from "../ContentRegistryContext.tsx";
+import type { ContentModule } from "../types.ts";
 import { ContentPageView } from "./ContentPageView.tsx";
 import styles from "./ContentPageView.module.css";
 
@@ -13,7 +14,7 @@ export type ContentRouteProps = {
 
 /** The route element of a content section. It finds the page for the path after the section. */
 export function ContentRoute({ section, label }: ContentRouteProps) {
-  const registry = useContentRegistry();
+  const registry = useContentRegistry<ContentModule>();
   const params = useParams();
   const slug = (params["*"] ?? "").replace(/^\/+|\/+$/g, "");
   const page = registry.page(section, slug);
