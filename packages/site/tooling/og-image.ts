@@ -1,20 +1,24 @@
 import type { LifecycleState } from "page-lifecycle-tracker";
 import { EDGES, NODES, VIEW_BOX, VISIBLE_GROUP, edge, type EdgeId } from "../src/live/diagram-geometry.ts";
 import { STATE_TEXT, STATES } from "../src/live/states.ts";
-import { OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH, articleSection, type SiteFacts } from "./head-tags.ts";
-import { escapeHtml, type StaticRoute } from "./static-routes.ts";
+import {
+  fitTitleScript,
+  OG_IMAGE_HEIGHT,
+  OG_IMAGE_WIDTH,
+  ogFontFaces,
+  routeKind,
+  siteAddress,
+  type OgCard as SharedCard,
+  type OgFonts,
+  type SiteFacts,
+  type StaticRoute,
+} from "@mark1russell7/site-pages";
+import { escapeHtml } from "@mark1russell7/text";
 
 /** The text of one Open Graph image. */
-export type OgCard = {
-  /** The line above the title, for example "Concepts". */
-  eyebrow: string;
-  title: string;
-  description: string;
-  siteName: string;
-  /** The site address without the protocol, for example "owner.github.io/repository". */
-  address: string;
+export type OgCard = SharedCard & {
   /** The state that glows in the diagram, and the edge of the transition into it. */
-  motif: OgMotif;
+  readonly motif: OgMotif;
 };
 
 /** The topic of a page in the diagram: the state that glows and the edge that leads to it. */
@@ -33,12 +37,6 @@ const MOTIFS: ReadonlyArray<readonly [RegExp, OgMotif]> = [
 export function ogMotif(route: StaticRoute): OgMotif {
   return MOTIFS.find(([pattern]) => pattern.test(route.path))?.[1] ?? { state: "active", edge: "toVisible" };
 }
-
-/** The web fonts of the image, as `src` values of `@font-face`. */
-export type OgFonts = {
-  sans: readonly string[];
-  mono: readonly string[];
-};
 
 /** The light theme colors of `src/styles/tokens.css`. */
 export const OG_COLORS = {
@@ -67,24 +65,22 @@ function wash(hex: string, amount = 0.14): string {
   return `#${mixed.map((value) => value.toString(16).padStart(2, "0")).join("")}`;
 }
 
-/** The text of the image of a route. The home page gets the language and the license of the library. */
+/** The text alternative of the Open Graph image of a route. It tells the diagram of the image. */
+export function ogImageAlt(route: StaticRoute, site: SiteFacts): string {
+  const motif = "A state diagram of the Page Lifecycle API: active, passive, hidden, frozen and terminated.";
+  return routeKind(route) === "home" ? `${site.name}: ${route.heading}. ${motif}` : `${route.heading}, a page of the ${site.name} documentation. ${motif}`;
+}
+
+/** The text of the image of a route. The home page gets the language and the license of the library. A content page gets its section. */
 export function ogCard(route: StaticRoute, site: SiteFacts, fallbackDescription: string): OgCard {
-  const url = new URL(site.url);
-  const address = `${url.host}${url.pathname}`.replace(/\/$/, "");
   return {
-    eyebrow: route.path === "" ? `TypeScript library, ${site.license} license` : articleSection(route),
+    eyebrow: routeKind(route) === "home" ? `TypeScript library, ${site.license} license` : (route.section ?? ""),
     title: route.heading,
     description: route.description ?? fallbackDescription,
     siteName: site.name,
-    address,
+    address: siteAddress(site.url),
     motif: ogMotif(route),
   };
-}
-
-function fontFaces(family: string, sources: readonly string[]): string {
-  return sources
-    .map((source) => `@font-face{font-family:"${family}";src:${source};font-weight:200 800;font-style:normal;font-display:block}`)
-    .join("\n");
 }
 
 /** The site mark (refer to `src/app/BrandMark.tsx`), larger. */
@@ -186,8 +182,7 @@ export function ogImageHtml(card: OgCard, fonts: OgFonts): string {
 <head>
 <meta charset="utf-8" />
 <style>
-${fontFaces("Atkinson Hyperlegible Next", fonts.sans)}
-${fontFaces("Atkinson Hyperlegible Mono", fonts.mono)}
+${ogFontFaces(fonts)}
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { width: ${OG_IMAGE_WIDTH}px; height: ${OG_IMAGE_HEIGHT}px; overflow: hidden; }
 body {
@@ -233,17 +228,7 @@ body {
     ${diagramSvg(card.motif)}
     <div class="strip">${stripSvg()}</div>
   </div>
-  <script>
-    document.fonts.ready.then(function () {
-      var title = document.querySelector(".title");
-      var size = 66;
-      while (size > 38 && (title.getBoundingClientRect().height > size * 1.04 * 3 + 2 || title.scrollWidth > title.clientWidth)) {
-        size -= 2;
-        title.style.fontSize = size + "px";
-      }
-      document.body.setAttribute("data-ready", "true");
-    });
-  </script>
+  ${fitTitleScript({ size: 66, minimum: 38, lines: 3, lineHeight: 1.04 })}
 </body>
 </html>
 `;

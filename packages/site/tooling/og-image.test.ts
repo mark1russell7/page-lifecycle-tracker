@@ -1,7 +1,6 @@
+import type { SiteFacts } from "@mark1russell7/site-pages";
 import { describe, expect, it } from "vitest";
-import type { SiteFacts } from "./head-tags.ts";
-import { diagramSvg, ogCard, ogImageHtml, ogMotif, type OgCard } from "./og-image.ts";
-import { prerenderEnabled } from "./static-site-plugin.ts";
+import { diagramSvg, ogCard, ogImageAlt, ogImageHtml, ogMotif, type OgCard } from "./og-image.ts";
 
 const SITE: SiteFacts = {
   url: "https://owner.github.io/plt/",
@@ -13,7 +12,7 @@ const SITE: SiteFacts = {
 
 describe("Open Graph images", () => {
   it("gives a content page its section, its title and its description", () => {
-    expect(ogCard({ path: "docs/concepts/marks", title: "Marks – plt", heading: "Marks", description: "The marks." }, SITE, "Fallback.")).toEqual({
+    expect(ogCard({ path: "docs/concepts/marks", title: "Marks – plt", heading: "Marks", description: "The marks.", section: "Concepts" }, SITE, "Fallback.")).toEqual({
       eyebrow: "Concepts",
       title: "Marks",
       description: "The marks.",
@@ -21,7 +20,7 @@ describe("Open Graph images", () => {
       address: "owner.github.io/plt",
       motif: { state: "hidden", edge: "toHidden" },
     });
-    expect(ogCard({ path: "docs", title: "Documentation – plt", heading: "Documentation" }, SITE, "Fallback.")).toMatchObject({
+    expect(ogCard({ path: "docs", title: "Documentation – plt", heading: "Documentation", section: "Docs" }, SITE, "Fallback.")).toMatchObject({
       eyebrow: "Docs",
       description: "Fallback.",
     });
@@ -29,6 +28,11 @@ describe("Open Graph images", () => {
 
   it("gives the home page the language and the license of the library", () => {
     expect(ogCard({ path: "", title: "plt: x", heading: "x" }, SITE, "Fallback.").eyebrow).toBe("TypeScript library, MIT license");
+  });
+
+  it("tells the state diagram of the image in the text alternative", () => {
+    expect(ogImageAlt({ path: "", title: "plt: x", heading: "Page Lifecycle API state" }, SITE)).toMatch(/^page-lifecycle-tracker: Page Lifecycle API state\. A state diagram/);
+    expect(ogImageAlt({ path: "docs/api", title: "API – plt", heading: "API" }, SITE)).toMatch(/^API, a page of the page-lifecycle-tracker documentation\. A state diagram/);
   });
 
   it("escapes the text and uses the fonts of the site", () => {
@@ -68,13 +72,5 @@ describe("Open Graph images", () => {
     expect(motif("docs/recipes/flush-opentelemetry")).toEqual({ state: "terminated", edge: "hiddenToTerminated" });
     expect(motif("docs/recipes/pause-timers-while-hidden")).toEqual({ state: "hidden", edge: "toHidden" });
     expect(motif("")).toEqual({ state: "active", edge: "toVisible" });
-  });
-});
-
-describe("prerender switch", () => {
-  it("is on unless SITE_PRERENDER is 0, false, no or off", () => {
-    expect(prerenderEnabled(undefined)).toBe(true);
-    expect(prerenderEnabled("1")).toBe(true);
-    for (const value of ["0", "false", "NO", " off "]) expect(prerenderEnabled(value)).toBe(false);
   });
 });
