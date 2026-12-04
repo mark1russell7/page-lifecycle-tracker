@@ -1,5 +1,5 @@
+import { classNames } from "@mark1russell7/text/class-names";
 import { useId } from "react";
-import { cx } from "../../lib/cx.ts";
 import type { TocEntry } from "../types.ts";
 import styles from "./TableOfContents.module.css";
 
@@ -14,7 +14,7 @@ export type TableOfContentsProps = {
 export function TableOfContents({ entries, variant = "aside", className }: TableOfContentsProps) {
   const headingId = useId();
   return (
-    <nav className={cx(styles.toc, className)} data-variant={variant} aria-labelledby={headingId}>
+    <nav className={classNames(styles.toc, className)} data-variant={variant} aria-labelledby={headingId}>
       <p id={headingId} className={styles.title}>
         On this page
       </p>

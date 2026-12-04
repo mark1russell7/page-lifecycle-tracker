@@ -1,12 +1,9 @@
+import { Callout, folderLabel, PageFooter, SectionSidebar, useContentRegistry } from "@mark1russell7/site-pages/react";
 import { Suspense, use } from "react";
-import { SITE_NAME } from "../../app/site.ts";
-import { Callout } from "../../components/Callout.tsx";
+import { editUrl, SITE_NAME } from "../../app/site.ts";
 import { ErrorBoundary } from "../../components/ErrorBoundary.tsx";
 import { useMdxComponents } from "../../mdx/MdxComponentsContext.tsx";
-import { useContentRegistry } from "../ContentRegistryContext.tsx";
-import type { ContentPage, PageMeta } from "../types.ts";
-import { PageFooter } from "./PageFooter.tsx";
-import { SectionSidebar } from "./SectionSidebar.tsx";
+import type { ContentModule, ContentPage, PageMeta } from "../types.ts";
 import { TableOfContents } from "./TableOfContents.tsx";
 import styles from "./ContentPageView.module.css";
 
@@ -22,8 +19,7 @@ function PageHeader({ meta, group }: { meta: PageMeta; group: string | undefined
 }
 
 function groupLabel(page: ContentPage): string | undefined {
-  if (page.group === undefined) return undefined;
-  return page.group.charAt(0).toUpperCase() + page.group.slice(1).replace(/[-_]+/g, " ");
+  return page.group === undefined ? undefined : folderLabel(page.group);
 }
 
 /** The article and the table of contents, after the page module loads. */
@@ -42,7 +38,7 @@ function LoadedPage({ page }: { page: ContentPage }) {
         <div className="prose">
           <Content components={components} />
         </div>
-        <PageFooter page={page} />
+        <PageFooter page={page} editUrl={editUrl} />
       </article>
     </>
   );
@@ -80,7 +76,7 @@ export type ContentPageViewProps = {
 
 /** A content page: the section sidebar, the article and the table of contents. */
 export function ContentPageView({ page, sectionLabel }: ContentPageViewProps) {
-  const registry = useContentRegistry();
+  const registry = useContentRegistry<ContentModule>();
   return (
     <div className={styles.layout} data-layout={page.meta.layout}>
       <title>{`${page.meta.title} – ${SITE_NAME}`}</title>

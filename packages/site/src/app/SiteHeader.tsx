@@ -1,7 +1,7 @@
+import { ThemeToggle } from "@mark1russell7/site-pages/react";
 import { useEffect, useId, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { SearchButton } from "../search/Search.tsx";
-import { ThemeToggle } from "../theme/ThemeToggle.tsx";
 import { BrandMark } from "./BrandMark.tsx";
 import { isCurrent, NAV_ITEMS } from "./navigation.ts";
 import { REPOSITORY_URL, SITE_NAME } from "./site.ts";

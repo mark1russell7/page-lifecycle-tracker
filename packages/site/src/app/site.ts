@@ -7,6 +7,9 @@ export const SITE_TAGLINE = "The Page Lifecycle API state of a web page, for mon
 /** The repository of the project. */
 export const REPOSITORY_URL = "https://github.com/mark1russell7/page-lifecycle-tracker";
 
+/** The key of the theme in the preference store. The script in `index.html` reads the same key before the first paint. */
+export const THEME_STORAGE_KEY = "plt-site:theme";
+
 /** The folder of the content pages, from the root of the repository. */
 export const CONTENT_SOURCE_ROOT = "packages/site/content";
 

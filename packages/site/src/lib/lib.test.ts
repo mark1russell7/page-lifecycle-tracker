@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { routerBasename } from "../app/routes.tsx";
 import { isCurrent, NAV_ITEMS } from "../app/navigation.ts";
-import { cx } from "./cx.ts";
 import { axisTicks, formatDuration, formatOffset, formatTick } from "./format.ts";
 import { memoizePromise } from "./memoize-promise.ts";
 
@@ -35,10 +34,6 @@ describe("format", () => {
 });
 
 describe("small helpers", () => {
-  it("joins class names", () => {
-    expect(cx("a", false, undefined, "b", null, "")).toBe("a b");
-  });
-
   it("starts a load one time, and tries again after a rejection", async () => {
     const load = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(7);
     const get = memoizePromise(load);

@@ -1,5 +1,5 @@
+import { createContentRegistry } from "@mark1russell7/site-pages/react";
 import { CONTENT_SOURCE_ROOT } from "../app/site.ts";
-import { createContentRegistry } from "./registry.ts";
 import type { ContentEntry, ContentModule, ContentRegistry } from "./types.ts";
 
 // The frontmatter loads eagerly through `?frontmatter` (refer to tooling/frontmatter-plugin.ts).
