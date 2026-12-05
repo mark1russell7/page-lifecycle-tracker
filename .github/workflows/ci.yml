@@ -48,7 +48,7 @@ jobs:
     if: ${{ !cancelled() }}
     needs: [ci, site]
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 10
     permissions: {}
     steps:
       - uses: mark1russell7/template/.github/actions/gate-summary@61d209b344c8ba3828014996ca73f58fbe373cc7 # main
