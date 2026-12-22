@@ -1,5 +1,11 @@
 # page-lifecycle-tracker
 
+## 0.1.5
+
+### Patch Changes
+
+- abb9878: The package comes from a build with newer versions of the build tools. The API report now includes the type `LiveMarkTrace`, which the package had before.
+
 ## 0.1.4
 
 ### Patch Changes
