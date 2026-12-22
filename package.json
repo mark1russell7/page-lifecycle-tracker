@@ -13,6 +13,7 @@
     "test": "pnpm -r run test",
     "typecheck": "pnpm -r run typecheck",
     "lint:ste": "ste-lint",
+    "build:package": "pnpm --filter page-lifecycle-tracker build",
     "check:api": "api-report check",
     "check:conventions": "conventions check"
   },
