@@ -52,7 +52,7 @@ export function LiveInstrument() {
           </p>
           <p className={styles.readoutMeta} aria-hidden="true">
             <span className={styles.readoutSince}>for {formatDuration(Math.max(0, now - since))}</span>
-            <span className={styles.readoutSentence}>{STATE_TEXT[state].sentence}</span>
+            <span>{STATE_TEXT[state].sentence}</span>
           </p>
         </div>
       </header>

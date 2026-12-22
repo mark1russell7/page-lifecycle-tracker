@@ -7,7 +7,7 @@ export function SiteFooter() {
   return (
     <footer className={styles.footer}>
       <div className={styles.inner}>
-        <div className={styles.about}>
+        <div>
           <p className={styles.name}>{SITE_NAME}</p>
           <p className={styles.text}>
             A TypeScript library for the Page Lifecycle API, under the MIT license. It came from <a href={LAG_SITE_URL}>lag</a>, a monitor of the lag
