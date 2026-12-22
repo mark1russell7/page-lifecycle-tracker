@@ -42,6 +42,7 @@ LiveMarkSessionStorage: dist/live-mark.d.ts#LiveMarkSessionStorage
 LiveMarkState: dist/live-mark.d.ts#LiveMarkState
 LiveMarkStorage: dist/live-mark.d.ts#LiveMarkStorage
 LiveMarkTimers: dist/live-mark.d.ts#LiveMarkTimers
+LiveMarkTrace: dist/live-mark.d.ts#LiveMarkTrace
 StaleBasis: dist/live-mark.d.ts#StaleBasis
 StaleMarkContext: dist/live-mark.d.ts#StaleMarkContext
 StaleMarkDecision: dist/live-mark.d.ts#StaleMarkDecision
@@ -68,6 +69,7 @@ export type LiveMark = {
     revived?: true;
     sample?: Record<string, number>;
     actions?: string[];
+    trace?: LiveMarkTrace;
     claim?: string;
     hang?: number;
 };
@@ -122,6 +124,10 @@ export type LiveMarkOptions = {
     pingTimeoutMs?: number;
     sample?: () => Readonly<Record<string, number>> | undefined;
     maxActions?: number;
+    trace?: () => {
+        readonly traceId: string;
+        readonly spanId?: string | undefined;
+    } | undefined;
     onRevived?: (mark: LiveMark) => void;
     document?: LiveMarkDocument;
     window?: LifecycleWindow;
@@ -156,6 +162,12 @@ export type LiveMarkTimers = {
     setInterval(callback: () => void, ms: number): unknown;
     clearInterval(handle: unknown): void;
     setTimeout(callback: () => void, ms: number): unknown;
+};
+
+### dist/live-mark.d.ts#LiveMarkTrace
+export type LiveMarkTrace = {
+    traceId: string;
+    spanId?: string;
 };
 
 ### dist/live-mark.d.ts#StaleBasis
