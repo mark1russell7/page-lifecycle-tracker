@@ -10,6 +10,18 @@ import type { LifecycleDocument, LifecycleState, LifecycleWindow, StateTransitio
 export type LiveMarkState = "visible" | "hidden" | "frozen";
 
 /**
+ * The trace of the last work of a load, as the ids of W3C Trace Context in
+ * lower case. The page that reports a crash uses it to link the report to the
+ * trace.
+ */
+export type LiveMarkTrace = {
+  /** The trace id: 32 hex digits. */
+  traceId: string;
+  /** The span id: 16 hex digits. */
+  spanId?: string;
+};
+
+/**
  * The live mark of one load of a page. The page writes it in `localStorage`
  * at the start, at each beat and at each change of state. A clean end
  * removes it. Thus a mark that stays after its load ends tells about a crash
@@ -40,6 +52,8 @@ export type LiveMark = {
   sample?: Record<string, number>;
   /** The kinds of the last actions, oldest first. A kind is a short token. It is not typed text. */
   actions?: string[];
+  /** The last trace that the option `trace` gave. */
+  trace?: LiveMarkTrace;
   /** The load id of a page that examines this mark at this time. */
   claim?: string;
   /** The beat of a hang that a different load reported. The next write of the owner removes it. */
@@ -178,6 +192,13 @@ export type LiveMarkOptions = {
   /** The number of action kinds in the mark. The default is 5. */
   maxActions?: number;
   /**
+   * This function gives the ids of the active trace. The live mark reads it at
+   * each write and at each action, and it keeps the last valid ids. A beat of
+   * the timer has no active trace, so `undefined` does not remove them. Keep
+   * it fast.
+   */
+  trace?: () => { readonly traceId: string; readonly spanId?: string | undefined } | undefined;
+  /**
    * The live mark starts this function when a different load reported the
    * mark of this load, but this load continued. Then it writes the mark again
    * with `revived`. A load that ends before its next write starts the
@@ -238,6 +259,8 @@ const DEFAULT_HIDDEN_STALE_MS = 15 * 60_000;
 const DEFAULT_FROZEN_STALE_MS = 24 * 60 * 60_000;
 const ACTION_KIND = /^[A-Za-z0-9_.:-]{1,32}$/;
 const SAMPLE_KEY = /^[A-Za-z0-9_.-]{1,32}$/;
+const TRACE_ID = /^(?!0{32}$)[0-9a-f]{32}$/;
+const SPAN_ID = /^(?!0{16}$)[0-9a-f]{16}$/;
 const MAX_SAMPLE_KEYS = 8;
 const MAX_PATH_LENGTH = 256;
 const PING = "plt-live-ping";
@@ -323,6 +346,13 @@ function cleanSample(sample: Readonly<Record<string, number>> | undefined): Reco
     count++;
   }
   return count > 0 ? result : undefined;
+}
+
+/** This function gives the valid ids of a trace. It gives `undefined` when the trace id is not valid. */
+function cleanTrace(trace: { readonly traceId: string; readonly spanId?: string | undefined } | undefined): LiveMarkTrace | undefined {
+  if (!trace || typeof trace.traceId !== "string" || !TRACE_ID.test(trace.traceId)) return undefined;
+  const { traceId, spanId } = trace;
+  return typeof spanId === "string" && SPAN_ID.test(spanId) ? { traceId, spanId } : { traceId };
 }
 
 function unref(handle: unknown): void {
@@ -457,6 +487,7 @@ export function startLiveMark(options: LiveMarkOptions = {}): LiveMarkHandle | u
   let lockHeld = false;
   let lockToken: { release: () => void } | undefined;
   const actions: string[] = [];
+  let lastTrace: LiveMarkTrace | undefined;
   const pongs = new Set<string>();
   const checking = new Set<string>();
   /** The beats of the marks of this tab whose lock was held at their first check. */
@@ -477,6 +508,15 @@ export function startLiveMark(options: LiveMarkOptions = {}): LiveMarkHandle | u
     }
   };
 
+  const readTrace = (): LiveMarkTrace | undefined => {
+    try {
+      lastTrace = cleanTrace(options.trace?.()) ?? lastTrace;
+    } catch {
+      // An error of the callback does not stop the mark
+    }
+    return lastTrace;
+  };
+
   /**
    * This function gives true when a different load reported the mark of this
    * load since its last write. An eviction from the cache is not a report.
@@ -495,6 +535,8 @@ export function startLiveMark(options: LiveMarkOptions = {}): LiveMarkHandle | u
     const values = sample();
     if (values) mark.sample = values;
     if (actions.length > 0) mark.actions = [...actions];
+    const trace = readTrace();
+    if (trace) mark.trace = trace;
     return mark;
   };
 
@@ -742,6 +784,7 @@ export function startLiveMark(options: LiveMarkOptions = {}): LiveMarkHandle | u
       if (typeof kind !== "string" || !ACTION_KIND.test(kind)) return;
       actions.push(kind);
       while (actions.length > maxActions) actions.shift();
+      readTrace();
     },
     beat: write,
     collectStale,

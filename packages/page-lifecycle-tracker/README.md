@@ -111,6 +111,18 @@ for (const { verdict, basis, probe, mark, age } of (await live?.collectStale()) 
 
 The mark holds the path with no query string and no hash, and the time of the last beat. It also holds the state (`visible`, `hidden` or `frozen`), the sample and the kinds of the last actions.
 
+With the option `trace`, the mark also holds the ids of the last active trace. Thus the report of a crash can link to the trace of the last work of the load:
+
+```ts
+import { trace } from "@opentelemetry/api";
+import { startLiveMark } from "page-lifecycle-tracker/live-mark";
+
+startLiveMark({ trace: () => trace.getActiveSpan()?.spanContext() });
+```
+
+- The live mark reads the function at each write and at each `action()`. It keeps the last valid ids, because a beat of the timer has no active trace.
+- An id that is not a valid id of W3C Trace Context does not go into the mark.
+
 | Mark | Verdict | Basis | When |
 |---|---|---|---|
 | Of the same tab, and `document.wasDiscarded` is true | `discard` | `wasDiscarded` | At once, after a probe |

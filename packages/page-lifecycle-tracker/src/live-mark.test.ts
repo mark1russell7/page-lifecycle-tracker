@@ -179,6 +179,40 @@ describe("startLiveMark", () => {
     expect(world.markOf(page.handle.loadId)?.sample).toBeUndefined();
   });
 
+  it("keeps the last valid trace, and the report of a crash has it", async () => {
+    const [first, second] = ["a".repeat(32), "b".repeat(32)] as const;
+    let active: { traceId: string; spanId?: string } | undefined = { traceId: first };
+    const world = createWorld({ trace: () => active });
+    const session = createFakeStorage();
+    const page = world.openPage(session);
+    expect(world.markOf(page.handle.loadId)?.trace).toEqual({ traceId: first });
+    // The trace of an action stays for the beats of the timer, which have no active trace
+    active = { traceId: second, spanId: "c".repeat(16) };
+    page.handle.action("zoom");
+    active = undefined;
+    world.clock.advance(BEAT);
+    expect(world.markOf(page.handle.loadId)?.trace).toEqual({ traceId: second, spanId: "c".repeat(16) });
+    page.die();
+    const next = world.openPage(session);
+    expect(await world.collect(next)).toMatchObject([{ verdict: "crash", mark: { trace: { traceId: second, spanId: "c".repeat(16) } } }]);
+  });
+
+  it("writes no trace for ids that are not valid, and ignores a trace function that throws", () => {
+    const traces: (() => { traceId: string; spanId?: string } | undefined)[] = [
+      () => ({ traceId: "0".repeat(32) }),
+      () => ({ traceId: "secret text", spanId: "c".repeat(16) }),
+      () => {
+        throw new Error("no trace");
+      },
+    ];
+    for (const trace of traces) {
+      const world = createWorld({ trace });
+      expect(world.markOf(world.openPage(createFakeStorage()).handle.loadId)).not.toHaveProperty("trace");
+    }
+    const world = createWorld({ trace: () => ({ traceId: "a".repeat(32), spanId: "0".repeat(16) }) });
+    expect(world.markOf(world.openPage(createFakeStorage()).handle.loadId)?.trace).toEqual({ traceId: "a".repeat(32) });
+  });
+
   it("writes a new beat at each interval", () => {
     const world = createWorld();
     const page = world.openPage(createFakeStorage());
