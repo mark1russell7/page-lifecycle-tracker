@@ -14,5 +14,6 @@
   "site-name": "page-lifecycle-tracker",
   "site-check": true,
   "site-check-pages": "/docs/concepts/states-and-transitions/,/,/releases/,/status/",
-  "site-check-probe": "packages/site/src/check-probe.ts"
+  "site-check-probe": "packages/site/src/check-probe.ts",
+  "site-check-wide-font": "fail"
 }
