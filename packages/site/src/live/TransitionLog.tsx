@@ -29,13 +29,17 @@ const NAVIGATION_TEXT: Readonly<Record<string, string>> = {
   prerender: "Page load (prerender)",
 };
 
-/** A table of the transitions of a visit: the time, the old state, the new state and the event. */
+/**
+ * A table of the transitions of a visit: the time, the old state, the new state and the event.
+ * The text of a page load wraps, so the first row of a visit fits a phone in each font. A long event name stays on one line.
+ * The region then scrolls, and the class `scroll-cue` shows a shade at each edge that has more content.
+ */
 export function TransitionLog({ events, limit = 8, caption = "The transitions of this visit, the newest first" }: TransitionLogProps) {
   const start = events[0]?.at ?? 0;
   const rows = [...events].reverse().slice(0, limit);
   const hidden = events.length - rows.length;
   return (
-    <div className={styles.wrap} role="region" aria-label="Transitions" tabIndex={0}>
+    <div className={`${styles.wrap} scroll-cue`} role="region" aria-label="Transitions" tabIndex={0}>
       <table className={styles.table}>
         <caption className="visually-hidden">{caption}</caption>
         <thead>
