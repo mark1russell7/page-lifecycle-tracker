@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
  * error. `vite/client` alone types each module with an index signature, which accepts each name.
  *
  * To write the declarations again after a change of a CSS module, start this command in `packages/site`:
- * `pnpm exec vitest run --project "site (node)" css-modules -u`
+ * `pnpm exec vitest run css-modules -u`
  */
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 

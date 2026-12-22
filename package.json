@@ -11,6 +11,8 @@
     "package": "template package",
     "template": "template repo",
     "test": "pnpm -r run test",
+    "test:unit": "pnpm --filter page-lifecycle-tracker test && pnpm --filter ./packages/site test:unit",
+    "test:browser": "pnpm --filter ./packages/site test:browser",
     "typecheck": "pnpm -r run typecheck",
     "lint:ste": "ste-lint",
     "build:package": "pnpm --filter page-lifecycle-tracker build",
