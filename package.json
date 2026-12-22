@@ -11,8 +11,11 @@
     "package": "template package",
     "template": "template repo",
     "test": "pnpm -r run test",
+    "test:unit": "pnpm --filter page-lifecycle-tracker test && pnpm --filter ./packages/site test:unit",
+    "test:browser": "pnpm --filter ./packages/site test:browser",
     "typecheck": "pnpm -r run typecheck",
     "lint:ste": "ste-lint",
+    "build:package": "pnpm --filter page-lifecycle-tracker build",
     "check:api": "api-report check",
     "check:conventions": "conventions check"
   },
@@ -41,12 +44,6 @@
           ".github/workflows/ci.yml"
         ],
         "reason": "The shared CI (reusable-ci.yml) has no input for the action setup-playwright, so its setup line installs Chromium for the browser tests of the site. It ends when the shared CI gets that input."
-      },
-      "cue-preset": {
-        "ignore": [
-          "packages/site/tsconfig.json"
-        ],
-        "reason": "The site reads its CSS module classes with dot access (styles.page), 227 reads. vite/client types each CSS module with an index signature, so noPropertyAccessFromIndexSignature would need bracket access, which checks no more. It ends when the CSS modules have typed keys (roadmap item C5)."
       }
     }
   }

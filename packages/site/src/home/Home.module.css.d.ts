@@ -1,0 +1,33 @@
+// The test src/styles/css-modules.test.ts writes this file from the CSS module. Do not change it by hand.
+declare const styles: {
+  readonly actions: string;
+  readonly command: string;
+  readonly copy: string;
+  readonly example: string;
+  readonly exampleCode: string;
+  readonly exampleText: string;
+  readonly feature: string;
+  readonly featureList: string;
+  readonly featureName: string;
+  readonly featureText: string;
+  readonly features: string;
+  readonly hero: string;
+  readonly heroAside: string;
+  readonly heroHead: string;
+  readonly install: string;
+  readonly lead: string;
+  readonly loading: string;
+  readonly manager: string;
+  readonly managers: string;
+  readonly next: string;
+  readonly nextGroup: string;
+  readonly nextGroups: string;
+  readonly nextTitle: string;
+  readonly order: string;
+  readonly orderText: string;
+  readonly page: string;
+  readonly prompt: string;
+  readonly sectionTitle: string;
+  readonly title: string;
+};
+export default styles;

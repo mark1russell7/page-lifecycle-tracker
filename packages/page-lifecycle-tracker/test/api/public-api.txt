@@ -1,0 +1,329 @@
+# The public API of page-lifecycle-tracker
+#
+# The names of each entry of the exports field, and the declaration of each name, without comments
+# and private members. The command `api-report check` compares this file with the built .d.ts files.
+# To accept a change of the API, start the build, then `api-report update`, and review the diff.
+
+## . (dist/index.d.ts): names
+
+type Clock: dist/types.d.ts#Clock
+type LifecycleDocument: dist/types.d.ts#LifecycleDocument
+type LifecycleEventTarget: dist/types.d.ts#LifecycleEventTarget
+type LifecycleGlobals: dist/shared.d.ts#LifecycleGlobals
+type LifecycleListener: dist/types.d.ts#LifecycleListener
+type LifecycleListenerOptions: dist/types.d.ts#LifecycleListenerOptions
+type LifecycleMark: dist/types.d.ts#LifecycleMark
+type LifecycleState: dist/types.d.ts#LifecycleState
+type LifecycleSummary: dist/page-lifecycle.d.ts#LifecycleSummary
+type LifecycleTrigger: dist/types.d.ts#LifecycleTrigger
+type LifecycleWindow: dist/types.d.ts#LifecycleWindow
+type Logger: dist/types.d.ts#Logger
+PageLifecycle: dist/page-lifecycle.d.ts#PageLifecycle
+type PageLifecycleOptions: dist/shared.d.ts#PageLifecycleOptions
+type StateTransition: dist/types.d.ts#StateTransition
+type SubscribeOptions: dist/types.d.ts#SubscribeOptions
+type SubscriberPhase: dist/types.d.ts#SubscriberPhase
+createPageLifecycle: dist/shared.d.ts#createPageLifecycle
+eventTime: dist/page-lifecycle.d.ts#eventTime
+getPageLifecycle: dist/shared.d.ts#getPageLifecycle
+isVisibleState: dist/page-lifecycle.d.ts#isVisibleState
+resetSharedPageLifecycle: dist/shared.d.ts#resetSharedPageLifecycle
+summarizeTransitions: dist/page-lifecycle.d.ts#summarizeTransitions
+
+## ./live-mark (dist/live-mark.d.ts): names
+
+LiveMark: dist/live-mark.d.ts#LiveMark
+LiveMarkChannel: dist/live-mark.d.ts#LiveMarkChannel
+LiveMarkDocument: dist/live-mark.d.ts#LiveMarkDocument
+LiveMarkHandle: dist/live-mark.d.ts#LiveMarkHandle
+LiveMarkLocks: dist/live-mark.d.ts#LiveMarkLocks
+LiveMarkOptions: dist/live-mark.d.ts#LiveMarkOptions
+LiveMarkSessionStorage: dist/live-mark.d.ts#LiveMarkSessionStorage
+LiveMarkState: dist/live-mark.d.ts#LiveMarkState
+LiveMarkStorage: dist/live-mark.d.ts#LiveMarkStorage
+LiveMarkTimers: dist/live-mark.d.ts#LiveMarkTimers
+StaleBasis: dist/live-mark.d.ts#StaleBasis
+StaleMarkContext: dist/live-mark.d.ts#StaleMarkContext
+StaleMarkDecision: dist/live-mark.d.ts#StaleMarkDecision
+StaleMarkReport: dist/live-mark.d.ts#StaleMarkReport
+StaleProbe: dist/live-mark.d.ts#StaleProbe
+StaleVerdict: dist/live-mark.d.ts#StaleVerdict
+classifyStaleMark: dist/live-mark.d.ts#classifyStaleMark
+cleanPath: dist/live-mark.d.ts#cleanPath
+parseLiveMark: dist/live-mark.d.ts#parseLiveMark
+startLiveMark: dist/live-mark.d.ts#startLiveMark
+
+## Declarations
+
+### dist/live-mark.d.ts#LiveMark
+export type LiveMark = {
+    v: 1;
+    id: string;
+    path: string;
+    start: number;
+    beat: number;
+    state: LiveMarkState;
+    bfcache?: true;
+    lock?: true;
+    revived?: true;
+    sample?: Record<string, number>;
+    actions?: string[];
+    claim?: string;
+    hang?: number;
+};
+
+### dist/live-mark.d.ts#LiveMarkChannel
+export type LiveMarkChannel = {
+    postMessage(message: unknown): void;
+    addEventListener(type: "message", listener: (event: {
+        data?: unknown;
+    }) => void): void;
+    removeEventListener(type: "message", listener: (event: {
+        data?: unknown;
+    }) => void): void;
+    close(): void;
+};
+
+### dist/live-mark.d.ts#LiveMarkDocument
+export type LiveMarkDocument = LifecycleDocument & {
+    wasDiscarded?: boolean;
+};
+
+### dist/live-mark.d.ts#LiveMarkHandle
+export type LiveMarkHandle = {
+    readonly loadId: string;
+    readonly previousLoadId: string | undefined;
+    readonly wasDiscarded: boolean | undefined;
+    action(kind: string): void;
+    beat(): void;
+    collectStale(): Promise<StaleMarkReport[]>;
+    isRevived(): boolean;
+    stop(): void;
+};
+
+### dist/live-mark.d.ts#LiveMarkLocks
+export type LiveMarkLocks = {
+    request(name: string, options: {
+        ifAvailable?: boolean;
+    }, callback: (lock: unknown) => unknown): Promise<unknown>;
+    query(): Promise<{
+        held?: ReadonlyArray<{
+            name?: string;
+        }>;
+    }>;
+};
+
+### dist/live-mark.d.ts#LiveMarkOptions
+export type LiveMarkOptions = {
+    prefix?: string;
+    beatMs?: number;
+    hiddenStaleMs?: number;
+    frozenStaleMs?: number;
+    pingTimeoutMs?: number;
+    sample?: () => Readonly<Record<string, number>> | undefined;
+    maxActions?: number;
+    onRevived?: (mark: LiveMark) => void;
+    document?: LiveMarkDocument;
+    window?: LifecycleWindow;
+    lifecycle?: PageLifecycle;
+    localStorage?: LiveMarkStorage;
+    sessionStorage?: LiveMarkSessionStorage;
+    locks?: LiveMarkLocks | null;
+    openChannel?: ((name: string) => LiveMarkChannel) | null;
+    timers?: LiveMarkTimers;
+    now?: () => number;
+    path?: () => string;
+    randomId?: () => string;
+};
+
+### dist/live-mark.d.ts#LiveMarkSessionStorage
+export type LiveMarkSessionStorage = Pick<LiveMarkStorage, "getItem" | "setItem">;
+
+### dist/live-mark.d.ts#LiveMarkState
+export type LiveMarkState = "visible" | "hidden" | "frozen";
+
+### dist/live-mark.d.ts#LiveMarkStorage
+export type LiveMarkStorage = {
+    readonly length: number;
+    key(index: number): string | null;
+    getItem(key: string): string | null;
+    setItem(key: string, value: string): void;
+    removeItem(key: string): void;
+};
+
+### dist/live-mark.d.ts#LiveMarkTimers
+export type LiveMarkTimers = {
+    setInterval(callback: () => void, ms: number): unknown;
+    clearInterval(handle: unknown): void;
+    setTimeout(callback: () => void, ms: number): unknown;
+};
+
+### dist/live-mark.d.ts#StaleBasis
+export type StaleBasis = "wasDiscarded" | "same-tab" | "inferred" | "other-tab";
+
+### dist/live-mark.d.ts#StaleMarkContext
+export type StaleMarkContext = {
+    now: number;
+    previousLoadId?: string | undefined;
+    wasDiscarded: boolean | undefined;
+    visibleStaleMs: number;
+    hiddenStaleMs: number;
+    frozenStaleMs: number;
+};
+
+### dist/live-mark.d.ts#StaleMarkDecision
+export type StaleMarkDecision = {
+    action: "keep";
+} | {
+    action: "clear";
+} | {
+    action: "check";
+    verdict: Exclude<StaleVerdict, "hang">;
+    basis: StaleBasis;
+};
+
+### dist/live-mark.d.ts#StaleMarkReport
+export type StaleMarkReport = {
+    verdict: StaleVerdict;
+    basis: StaleBasis;
+    probe: StaleProbe;
+    mark: LiveMark;
+    age: number;
+};
+
+### dist/live-mark.d.ts#StaleProbe
+export type StaleProbe = "lock" | "ping";
+
+### dist/live-mark.d.ts#StaleVerdict
+export type StaleVerdict = "crash" | "discard" | "hang";
+
+### dist/live-mark.d.ts#classifyStaleMark
+export declare function classifyStaleMark(mark: LiveMark, context: StaleMarkContext): StaleMarkDecision;
+
+### dist/live-mark.d.ts#cleanPath
+export declare function cleanPath(path: string): string;
+
+### dist/live-mark.d.ts#parseLiveMark
+export declare function parseLiveMark(text: string): LiveMark | undefined;
+
+### dist/live-mark.d.ts#startLiveMark
+export declare function startLiveMark(options?: LiveMarkOptions): LiveMarkHandle | undefined;
+
+### dist/page-lifecycle.d.ts#LifecycleSummary
+export type LifecycleSummary = {
+    wasHidden: boolean;
+    wasFrozen: boolean;
+    wasTerminated: boolean;
+    wasRestoredFromBFCache: boolean;
+    wasFocused: boolean;
+    wasBlurred: boolean;
+    transitionCount: number;
+};
+
+### dist/page-lifecycle.d.ts#PageLifecycle
+export declare class PageLifecycle {
+    constructor(document: LifecycleDocument, window: LifecycleWindow, clock: Clock, logger: Logger);
+    getState(): LifecycleState;
+    mark(): LifecycleMark;
+    resolve(mark: LifecycleMark): StateTransition[];
+    cancel(mark: LifecycleMark): void;
+    subscribe(listener: Subscriber, options?: SubscribeOptions): () => void;
+    handle(event: unknown): void;
+    dispose(): void;
+    getBufferedCount(): number;
+    getMarkCount(): number;
+    getTotalTransitions(): number;
+}
+
+### dist/page-lifecycle.d.ts#eventTime
+export declare function eventTime(event: unknown, now: number): number;
+
+### dist/page-lifecycle.d.ts#isVisibleState
+export declare function isVisibleState(state: LifecycleState): boolean;
+
+### dist/page-lifecycle.d.ts#summarizeTransitions
+export declare function summarizeTransitions(transitions: readonly StateTransition[]): LifecycleSummary;
+
+### dist/shared.d.ts#LifecycleGlobals
+export type LifecycleGlobals = {
+    document?: LifecycleDocument;
+    window?: LifecycleWindow;
+    performance?: Clock;
+};
+
+### dist/shared.d.ts#PageLifecycleOptions
+export type PageLifecycleOptions = {
+    document?: LifecycleDocument;
+    window?: LifecycleWindow;
+    clock?: Clock;
+    logger?: Logger;
+};
+
+### dist/shared.d.ts#createPageLifecycle
+export declare function createPageLifecycle(options?: PageLifecycleOptions): PageLifecycle;
+
+### dist/shared.d.ts#getPageLifecycle
+export declare function getPageLifecycle(options?: PageLifecycleOptions): PageLifecycle;
+
+### dist/shared.d.ts#resetSharedPageLifecycle
+export declare function resetSharedPageLifecycle(): void;
+
+### dist/types.d.ts#Clock
+export type Clock = {
+    now(): number;
+};
+
+### dist/types.d.ts#LifecycleDocument
+export type LifecycleDocument = LifecycleEventTarget & {
+    visibilityState: string;
+    hasFocus?: () => boolean;
+};
+
+### dist/types.d.ts#LifecycleEventTarget
+export type LifecycleEventTarget = {
+    addEventListener(type: string, listener: LifecycleListener, options?: LifecycleListenerOptions): void;
+    removeEventListener(type: string, listener: LifecycleListener, options?: LifecycleListenerOptions): void;
+};
+
+### dist/types.d.ts#LifecycleListener
+export type LifecycleListener = (event: unknown) => void;
+
+### dist/types.d.ts#LifecycleListenerOptions
+export type LifecycleListenerOptions = {
+    capture?: boolean;
+};
+
+### dist/types.d.ts#LifecycleMark
+export type LifecycleMark = {
+    readonly id: symbol;
+};
+
+### dist/types.d.ts#LifecycleState
+export type LifecycleState = "active" | "passive" | "hidden" | "frozen" | "terminated";
+
+### dist/types.d.ts#LifecycleTrigger
+export type LifecycleTrigger = "focus" | "blur" | "visibilitychange" | "freeze" | "resume" | "pagehide" | "pageshow";
+
+### dist/types.d.ts#LifecycleWindow
+export type LifecycleWindow = LifecycleEventTarget;
+
+### dist/types.d.ts#Logger
+export type Logger = {
+    log(level: string, message: string, details?: unknown): void;
+};
+
+### dist/types.d.ts#StateTransition
+export type StateTransition = {
+    from: LifecycleState;
+    to: LifecycleState;
+    trigger: LifecycleTrigger;
+    timestamp: number;
+};
+
+### dist/types.d.ts#SubscribeOptions
+export type SubscribeOptions = {
+    phase?: SubscriberPhase;
+};
+
+### dist/types.d.ts#SubscriberPhase
+export type SubscriberPhase = "observe" | "export";
