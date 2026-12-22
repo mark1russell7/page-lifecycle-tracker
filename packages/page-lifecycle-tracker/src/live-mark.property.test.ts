@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { startLiveMark, type LiveMarkHandle, type StaleMarkReport } from "./live-mark.ts";
 import { createPageLifecycle } from "./shared.ts";
@@ -295,7 +295,7 @@ function createWorld(withLocks: boolean) {
 describe("the live mark of each load (property)", () => {
   it("is cleared or reported exactly once for each episode, with and without Web Locks", async () => {
     await fc.assert(
-      fc.asyncProperty(fc.boolean(), fc.array(step, { minLength: 20, maxLength: 60 }), async (withLocks, steps) => {
+      fc.property(fc.boolean(), fc.array(step, { minLength: 20, maxLength: 60 }), async (withLocks, steps) => {
         const world = createWorld(withLocks);
         for (const s of steps) await world.run(s);
         await world.finish();
