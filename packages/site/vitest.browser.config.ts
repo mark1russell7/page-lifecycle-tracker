@@ -1,10 +1,7 @@
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig, mergeConfig } from "vitest/config";
 import viteConfig from "./vite.config.ts";
-import { BROWSER_HOST, freePorts } from "./tooling/free-port.ts";
-
-// The browser server gets a free port, not the default port of Vitest (refer to tooling/free-port.ts)
-const browserPort = await freePorts()();
+import { BROWSER_API } from "./tooling/free-port.ts";
 
 /**
  * The browser tests of the site. They render each route in Chromium, with the real library. The script
@@ -17,8 +14,8 @@ export default mergeConfig(
       name: "site (browser)",
       include: ["src/**/*.browser.test.{ts,tsx}"],
       testTimeout: 60_000,
-      // In Vitest 5, the browser server takes its port from the api option
-      api: { host: BROWSER_HOST, port: browserPort, strictPort: true },
+      // In Vitest 5, the browser server takes its port from the api option. Vite takes the first free port from this one up.
+      api: BROWSER_API,
       browser: {
         enabled: true,
         headless: true,
