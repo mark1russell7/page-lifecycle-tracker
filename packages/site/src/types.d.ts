@@ -14,7 +14,7 @@ declare module "*.mdx" {
   export default MDXContent;
 }
 
-/** The type of `virtual:search-index` (refer to `tooling/search-plugin.ts`). */
+/** The type of `virtual:search-index` (refer to `searchIndexPlugin` of `@mark1russell7/site-pages/mdx`). */
 declare module "virtual:search-index" {
   export type SearchHeading = { text: string; id: string };
   export type SearchEntry = {
