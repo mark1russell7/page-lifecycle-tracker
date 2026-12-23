@@ -1,11 +1,12 @@
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { colorTokens, headTags, PRERENDERED_ATTRIBUTE, type StaticRoute } from "@mark1russell7/site-pages";
+import { colorTokens, headTags, PRERENDERED_ATTRIBUTE, staticSitePlugin, type StaticRoute } from "@mark1russell7/site-pages";
 import { describe, expect, it } from "vitest";
 import { PRERENDERED_ATTRIBUTE as APP_PRERENDERED_ATTRIBUTE } from "../src/lib/readiness.ts";
-import { articleSection, contentRoutes, homeRoute, NOT_FOUND_TITLE, siteFacts, siteHeadOptions, siteRoutes, STATIC_SITE } from "./static-routes.ts";
+import { articleSection } from "./content-files.ts";
+import { contentRoutes, homeRoute, siteFacts, siteHeadOptions, siteRoutes, STATIC_SITE } from "./static-routes.ts";
 
 const TEMPLATE = `<!doctype html><html><head><meta name="description" content="The site &amp; more." /><title>page-lifecycle-tracker: Page Lifecycle API state for JavaScript</title></head><body><div id="root"></div></body></html>`;
 
@@ -56,10 +57,18 @@ describe("static routes", () => {
     }
   });
 
-  it("gives the 404 page its title and noindex, and no description", () => {
-    const html = STATIC_SITE.notFound?.(TEMPLATE) ?? "";
-    expect(NOT_FOUND_TITLE).toBe("Page not found – page-lifecycle-tracker");
-    expect(html).toContain(`<title>${NOT_FOUND_TITLE}</title>`);
+  // The build writes the page into a temporary folder, thus the test reads the file that GitHub Pages serves.
+  it("writes the 404 page with its title and noindex, and no description, with no code of this site", async () => {
+    expect(STATIC_SITE.notFound).toBeUndefined();
+    const outDir = await mkdtemp(path.join(tmpdir(), "plt-404-"));
+    await writeFile(path.join(outDir, "index.html"), TEMPLATE);
+    const plugin = staticSitePlugin({ ...STATIC_SITE, env: { SITE_PRERENDER: "0" } });
+    const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+    plugin.configResolved({ root, base: "/", build: { outDir }, logger: { info: () => {}, warn: () => {} } });
+    await plugin.writeBundle();
+    const html = await readFile(path.join(outDir, "404.html"), "utf8");
+    await rm(outDir, { recursive: true, force: true });
+    expect(html).toContain("<title>Page not found – page-lifecycle-tracker</title>");
     expect(html).toContain('<meta name="robots" content="noindex" />');
     expect(html).not.toContain('name="description"');
   });

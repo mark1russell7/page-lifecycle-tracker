@@ -9,10 +9,8 @@ import {
   colorTokens,
   headTags,
   homeRoute as templateHomeRoute,
-  notFoundHtml,
   ogImageFile,
   resolveSiteUrl,
-  sectionLabel,
   siteFonts,
   type HeadOptions,
   type PrerenderBrowser,
@@ -24,19 +22,12 @@ import {
 } from "@mark1russell7/site-pages";
 import { REPOSITORY_URL, SITE_NAME, SITE_TAGLINE } from "../src/app/site.ts";
 import { LOADING_SELECTOR } from "../src/lib/readiness.ts";
-import { extractFrontmatter } from "./frontmatter.ts";
+import { articleSection, readContentFiles } from "./content-files.ts";
 import { ogCard, ogImageAlt, ogImageHtml } from "./og-image.ts";
-import { mdxFiles } from "./search-index.ts";
 
 /** The document title of a content page. The app uses the same form (refer to `ContentPageView`). */
 export function pageTitle(heading: string): string {
   return `${heading} – ${SITE_NAME}`;
-}
-
-/** The group of a page: "docs/concepts/marks" gives "Concepts", and "docs/api" gives "Docs". */
-export function articleSection(routePath: string): string {
-  const segments = routePath.split("/");
-  return sectionLabel((segments.length > 2 ? segments[1] : segments[0]) ?? "");
 }
 
 /**
@@ -46,20 +37,13 @@ export function articleSection(routePath: string): string {
  * in the frontmatter, as the page shows it. Draft pages are not routes.
  */
 export async function contentRoutes(contentDir: string): Promise<StaticRoute[]> {
-  const routes: StaticRoute[] = [];
-  for (const file of await mdxFiles(contentDir)) {
-    const meta = extractFrontmatter(await readFile(path.join(contentDir, file), "utf8"));
-    if (meta["status"] === "draft") continue;
-    const route = file.replace(/\.mdx$/, "").replace(/(^|\/)index$/, "");
-    const heading = typeof meta["title"] === "string" ? meta["title"] : route;
-    routes.push({
-      path: route,
-      title: pageTitle(heading),
-      heading,
-      ...(typeof meta["description"] === "string" ? { description: meta["description"] } : {}),
-      section: articleSection(route),
-    });
-  }
+  const routes = (await readContentFiles(contentDir)).map(({ route, title, description }): StaticRoute => ({
+    path: route,
+    title: pageTitle(title),
+    heading: title,
+    ...(description === undefined ? {} : { description }),
+    section: articleSection(route),
+  }));
   return routes.sort((a, b) => a.path.localeCompare(b.path));
 }
 
@@ -76,9 +60,6 @@ export function homeRoute(template: string): StaticRoute {
 export async function siteRoutes(template: string, contentDir: string): Promise<StaticRoute[]> {
   return [homeRoute(template), ...(await contentRoutes(contentDir))];
 }
-
-/** The title of the page that GitHub Pages serves for an unknown path. */
-export const NOT_FOUND_TITLE = `Page not found – ${SITE_NAME}`;
 
 /** The fields of the `package.json` of the library that the head tags use. */
 type LibraryPackage = {
@@ -155,14 +136,14 @@ export async function sitePages(build: StaticSiteBuild): Promise<StaticSitePages
 /**
  * The options of the static site plugin of `@mark1russell7/site-pages`. The
  * plugin writes an HTML file for each page, `404.html`, the Open Graph
- * images, `sitemap.xml` and `robots.txt`. The app replaces the HTML of a page
+ * images, `sitemap.xml` and `robots.txt`. The title of `404.html` is the default
+ * of the plugin, as `NotFoundPage` shows it. The app replaces the HTML of a page
  * with no flash (refer to `src/app/prerender-handoff.ts`).
  */
 export const STATIC_SITE: StaticSiteOptions = {
   name: "plt-site:static-site",
   pages: sitePages,
   launch: launchChromium,
-  notFound: (template) => notFoundHtml(template, NOT_FOUND_TITLE),
   // Each worker loads its routes in one page. Each route loads with `page.goto`, thus a new page adds only time.
   prerender: { loadingSelector: LOADING_SELECTOR, pagePerRoute: false },
   robots: true,

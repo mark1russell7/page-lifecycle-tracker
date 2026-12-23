@@ -1,9 +1,9 @@
 import { fontPreloadPlugin, normalizeBase, staticSitePlugin } from "@mark1russell7/site-pages";
+import { mdxFrontmatterPlugin, searchIndexPlugin } from "@mark1russell7/site-pages/mdx";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
-import { mdxFrontmatterPlugin } from "./tooling/frontmatter-plugin.ts";
 import { mdxPlugin } from "./tooling/mdx-plugin.ts";
-import { searchPlugin } from "./tooling/search-plugin.ts";
+import { siteSearchIndex } from "./tooling/search-index.ts";
 import { STATIC_SITE } from "./tooling/static-routes.ts";
 
 /**
@@ -20,7 +20,7 @@ export default defineConfig({
     mdxPlugin(),
     react({ include: /\.(mdx|js|jsx|ts|tsx)$/ }),
     fontPreloadPlugin({ name: "plt-site:font-preload", order: "bundle" }),
-    searchPlugin(),
+    searchIndexPlugin(siteSearchIndex),
     staticSitePlugin(STATIC_SITE),
   ],
   optimizeDeps: {

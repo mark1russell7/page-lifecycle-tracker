@@ -2,7 +2,7 @@ import { createContentRegistry } from "@mark1russell7/site-pages/react";
 import { CONTENT_SOURCE_ROOT } from "../app/site.ts";
 import type { ContentEntry, ContentModule, ContentRegistry } from "./types.ts";
 
-// The frontmatter loads eagerly through `?frontmatter` (refer to tooling/frontmatter-plugin.ts).
+// The frontmatter loads eagerly through `?frontmatter` (refer to `mdxFrontmatterPlugin` of `@mark1russell7/site-pages/mdx`).
 // Each page component loads lazily, in its own chunk.
 const frontmatters = import.meta.glob<unknown>("../../content/**/*.mdx", {
   eager: true,
