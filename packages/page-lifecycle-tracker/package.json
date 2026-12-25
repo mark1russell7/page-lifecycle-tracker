@@ -68,7 +68,7 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
   },
   "devDependencies": {
-    "@mark1russell7/cue": "^2.1.2",
+    "@mark1russell7/cue": "^7.0.0",
     "@types/node": "^26.6.4",
     "@vitest/coverage-v8": "^5.0.5",
     "fast-check": "^5.0.0",
