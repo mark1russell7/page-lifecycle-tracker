@@ -38,12 +38,6 @@
         "baseline": 0,
         "failFrom": "2027-01-20",
         "reason": "The census of 2026-11-25 found no console call. A new call fails at once, and each call fails from 2027-01-20."
-      },
-      "playwright-install": {
-        "ignore": [
-          ".github/workflows/ci.yml"
-        ],
-        "reason": "The shared CI (reusable-ci.yml) has no input for the action setup-playwright, so its setup line installs Chromium for the browser tests of the site. It ends when the shared CI gets that input."
       }
     }
   }
