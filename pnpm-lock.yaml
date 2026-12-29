@@ -256,8 +256,8 @@ importers:
         specifier: ^8.0.0
         version: 8.0.0
       '@mark1russell7/site-pages':
-        specifier: ^0.10.0
-        version: 0.10.1(@types/react@19.3.4)(react@19.3.1)
+        specifier: ^0.14.0
+        version: 0.14.1(@types/react@19.3.4)(react@19.3.1)
       '@mark1russell7/text':
         specifier: ^0.0.52
         version: 0.0.52
@@ -761,8 +761,8 @@ packages:
     resolution: {integrity: sha512-r4GUeWjrgCrLCpJatzMXXdRjYutxbXUn0FeW6zWQIVcNvjLNxZzqFImnIor7IjyHCN/GFUdb5U1q0/CxTc4qRA==}
     engines: {node: '>=22'}
 
-  '@mark1russell7/site-pages@0.10.1':
-    resolution: {integrity: sha512-JJCJVg3BnsNbJeAIcpADID9LOvNily7wMTKdhllvVXXnyv2x3FU5xyDfcU3wbqCMLg0TGJ1NE8RJEFWQqSU1fg==}
+  '@mark1russell7/site-pages@0.14.1':
+    resolution: {integrity: sha512-Hi3ai2ihJbKlzHM92aIk0efh2jRwlKSBcSduc3NP11dPIdvbipwhE9oH2xTjZxmgVd1Wve7eF0Yu4aen5NA+oQ==}
     engines: {node: '>=22'}
     hasBin: true
     peerDependencies:
@@ -2623,7 +2623,7 @@ snapshots:
       '@mark1russell7/optional': 1.10.1
       '@mark1russell7/rigor-generators': 0.2.13
 
-  '@mark1russell7/site-pages@0.10.1(@types/react@19.3.4)(react@19.3.1)':
+  '@mark1russell7/site-pages@0.14.1(@types/react@19.3.4)(react@19.3.1)':
     dependencies:
       '@mark1russell7/files': 0.0.13
       '@mark1russell7/optional': 1.10.1

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { colorTokens, headTags, PRERENDERED_ATTRIBUTE, staticSitePlugin, type StaticRoute } from "@mark1russell7/site-pages";
 import { describe, expect, it } from "vitest";
 import { PRERENDERED_ATTRIBUTE as APP_PRERENDERED_ATTRIBUTE } from "../src/lib/readiness.ts";
-import { articleSection } from "./content-files.ts";
+import { articleSection } from "./article-section.ts";
 import { contentRoutes, homeRoute, siteFacts, siteHeadOptions, siteRoutes, STATIC_SITE } from "./static-routes.ts";
 
 const TEMPLATE = `<!doctype html><html><head><meta name="description" content="The site &amp; more." /><title>page-lifecycle-tracker: Page Lifecycle API state for JavaScript</title></head><body><div id="root"></div></body></html>`;
