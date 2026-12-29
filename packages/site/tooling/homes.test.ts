@@ -13,8 +13,8 @@ function sourceFiles(folder: string): string[] {
   });
 }
 
-/** The functions of `@mark1russell7/site-pages/mdx`. A copy in this package is a defect: the fix is a change of the home. */
-const HOME_FUNCTIONS = ["extractFrontmatter", "isFrontmatterRequest", "mdxFrontmatterPlugin", "collectToc", "rehypeExportToc", "headingsOf", "plainText", "CODE_THEMES", "SEARCH_INDEX_ID"];
+/** The functions of `@mark1russell7/site-pages` and its entries. A copy in this package is a defect: the fix is a change of the home. */
+const HOME_FUNCTIONS = ["extractFrontmatter", "isFrontmatterRequest", "mdxFrontmatterPlugin", "collectToc", "rehypeExportToc", "headingsOf", "plainText", "CODE_THEMES", "SEARCH_INDEX_ID", "readContentFiles", "contentSearchIndex", "mdxPlugins", "TableOfContents", "BROWSER_API"];
 
 describe("the build tools of the MDX pages", () => {
   const files = [...sourceFiles(join(SITE, "tooling")), ...sourceFiles(join(SITE, "src"))];

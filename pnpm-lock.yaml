@@ -217,7 +217,7 @@ importers:
         version: 8.0.0
       '@mark1russell7/rigor-testkit':
         specifier: ^0.3.14
-        version: 0.3.14(@opentelemetry/api@1.10.0)(fast-check@5.0.1)(vitest@5.1.2)
+        version: 0.3.15(@opentelemetry/api@1.10.0)(fast-check@5.0.1)(vitest@5.1.2)
       '@types/node':
         specifier: ^26.6.4
         version: 26.6.12
@@ -259,8 +259,8 @@ importers:
         specifier: ^8.0.0
         version: 8.0.0
       '@mark1russell7/site-pages':
-        specifier: ^0.10.0
-        version: 0.10.1(@types/react@19.3.4)(react@19.3.1)
+        specifier: ^0.14.0
+        version: 0.14.1(@types/react@19.3.4)(react@19.3.1)
       '@mark1russell7/text':
         specifier: ^0.0.52
         version: 0.0.52
@@ -660,8 +660,8 @@ packages:
     resolution: {integrity: sha512-i43ZLUa2jfIqz3FHm89S226usUWvgQ2dw7Vf58oGifLDNOWdOZAJ7H6ULKeYPpZItKJQkLn97RKxfC53QTZw9w==}
     engines: {node: '>=22'}
 
-  '@mark1russell7/files@0.0.16':
-    resolution: {integrity: sha512-5jfueYXiVZKzg7TZnGPqB0DWkAf9hOYkztld0ZMUHXGES2Hg1ztYkO8qp8IsJEtgWQqwmf7/3x+JO63ahNd6Mw==}
+  '@mark1russell7/files@0.0.17':
+    resolution: {integrity: sha512-L1oJznbK6nmt4gys/UX52cNWkcySx5HB0+rObTUu7GrpYSTCce68IHp9LZbwXL/g4m2Hxpeuz68J6dxqzFcEqg==}
     engines: {node: '>=22'}
 
   '@mark1russell7/integer@0.1.4':
@@ -772,8 +772,8 @@ packages:
     resolution: {integrity: sha512-r4GUeWjrgCrLCpJatzMXXdRjYutxbXUn0FeW6zWQIVcNvjLNxZzqFImnIor7IjyHCN/GFUdb5U1q0/CxTc4qRA==}
     engines: {node: '>=22'}
 
-  '@mark1russell7/rigor-testkit@0.3.14':
-    resolution: {integrity: sha512-uYNpruxhZKYmYizYol0W4va3jE5fQ1rpzZs0aCKGtSzqHxuYRdEBUOvC9eXnFIo+RGuBYGTzeWEqjJnb0XXHUA==}
+  '@mark1russell7/rigor-testkit@0.3.15':
+    resolution: {integrity: sha512-FPz59xT6fFmIl2k1bKhCZJUFZqvZ8Ty0K9v6D0UXuBh+xQMGUaPo2Ov509jSH+HJTqrCZR4iqZ9+Q8rjqRuLsQ==}
     engines: {node: '>=22'}
     hasBin: true
     peerDependencies:
@@ -815,8 +815,8 @@ packages:
       vitest:
         optional: true
 
-  '@mark1russell7/site-pages@0.10.1':
-    resolution: {integrity: sha512-JJCJVg3BnsNbJeAIcpADID9LOvNily7wMTKdhllvVXXnyv2x3FU5xyDfcU3wbqCMLg0TGJ1NE8RJEFWQqSU1fg==}
+  '@mark1russell7/site-pages@0.14.1':
+    resolution: {integrity: sha512-Hi3ai2ihJbKlzHM92aIk0efh2jRwlKSBcSduc3NP11dPIdvbipwhE9oH2xTjZxmgVd1Wve7eF0Yu4aen5NA+oQ==}
     engines: {node: '>=22'}
     hasBin: true
     peerDependencies:
@@ -2651,7 +2651,7 @@ snapshots:
 
   '@mark1russell7/files@0.0.13': {}
 
-  '@mark1russell7/files@0.0.16': {}
+  '@mark1russell7/files@0.0.17': {}
 
   '@mark1russell7/integer@0.1.4': {}
 
@@ -2681,9 +2681,9 @@ snapshots:
       '@mark1russell7/optional': 1.10.1
       '@mark1russell7/rigor-generators': 0.2.13
 
-  '@mark1russell7/rigor-testkit@0.3.14(@opentelemetry/api@1.10.0)(fast-check@5.0.1)(vitest@5.1.2)':
+  '@mark1russell7/rigor-testkit@0.3.15(@opentelemetry/api@1.10.0)(fast-check@5.0.1)(vitest@5.1.2)':
     dependencies:
-      '@mark1russell7/files': 0.0.16
+      '@mark1russell7/files': 0.0.17
       '@mark1russell7/optional': 1.10.1
       '@mark1russell7/rigor-generators': 0.2.14
       '@mark1russell7/rigor-statistics': 0.2.51
@@ -2693,7 +2693,7 @@ snapshots:
       fast-check: 5.0.1
       vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
 
-  '@mark1russell7/site-pages@0.10.1(@types/react@19.3.4)(react@19.3.1)':
+  '@mark1russell7/site-pages@0.14.1(@types/react@19.3.4)(react@19.3.1)':
     dependencies:
       '@mark1russell7/files': 0.0.13
       '@mark1russell7/optional': 1.10.1

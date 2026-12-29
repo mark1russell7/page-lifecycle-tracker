@@ -1,7 +1,7 @@
+import { BROWSER_API } from "@mark1russell7/site-pages/vite";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig, mergeConfig } from "vitest/config";
 import viteConfig from "./vite.config.ts";
-import { BROWSER_API } from "./tooling/free-port.ts";
 
 /**
  * The browser tests of the site. They render each route in Chromium, with the real library. The script
