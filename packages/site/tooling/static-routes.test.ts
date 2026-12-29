@@ -3,9 +3,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { colorTokens, headTags, PRERENDERED_ATTRIBUTE, staticSitePlugin, type StaticRoute } from "@mark1russell7/site-pages";
+import { readContentFiles } from "@mark1russell7/site-pages/mdx";
 import { describe, expect, it } from "vitest";
 import { PRERENDERED_ATTRIBUTE as APP_PRERENDERED_ATTRIBUTE } from "../src/lib/readiness.ts";
 import { articleSection } from "./article-section.ts";
+import { siteSearchIndex } from "./search-index.ts";
 import { contentRoutes, homeRoute, siteFacts, siteHeadOptions, siteRoutes, STATIC_SITE } from "./static-routes.ts";
 
 const TEMPLATE = `<!doctype html><html><head><meta name="description" content="The site &amp; more." /><title>page-lifecycle-tracker: Page Lifecycle API state for JavaScript</title></head><body><div id="root"></div></body></html>`;
@@ -13,10 +15,11 @@ const TEMPLATE = `<!doctype html><html><head><meta name="description" content="T
 async function contentDir(): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), "plt-routes-"));
   await mkdir(path.join(dir, "docs", "concepts"), { recursive: true });
-  await writeFile(path.join(dir, "docs", "index.mdx"), "---\ntitle: Documentation\ndescription: The start.\n---\nText");
-  await writeFile(path.join(dir, "docs", "concepts", "marks.mdx"), "---\ntitle: Marks\n---\nText");
-  await writeFile(path.join(dir, "docs", "concepts", "index.mdx"), "---\ntitle: Concepts\n---\nText");
-  await writeFile(path.join(dir, "docs", "draft.mdx"), "---\ntitle: Draft\nstatus: draft\n---\nText");
+  await writeFile(path.join(dir, "docs", "index.mdx"), "---\ntitle: Documentation\ndescription: The start.\norder: 1\n---\nText");
+  await writeFile(path.join(dir, "docs", "concepts", "marks.mdx"), "---\ntitle: Marks\ndescription: \"\"\norder: 2\n---\nText");
+  await writeFile(path.join(dir, "docs", "concepts", "index.mdx"), "---\ntitle: Concepts\ndescription: \"\"\norder: 1\n---\nText");
+  await writeFile(path.join(dir, "docs", "draft.mdx"), "---\ntitle: Draft\ndescription: A draft.\norder: 3\nstatus: draft\n---\nText");
+  await writeFile(path.join(dir, "docs", "no-order.mdx"), "---\ntitle: No order\ndescription: This page has no order.\n---\nText");
   return dir;
 }
 
@@ -42,6 +45,15 @@ describe("static routes", () => {
   it("lists the home page first, then the content pages", async () => {
     const routes = await siteRoutes(TEMPLATE, await contentDir());
     expect(routes.map((route) => route.path)).toEqual(["", "docs", "docs/concepts", "docs/concepts/marks"]);
+  });
+
+  it("has a route and search entries for the same pages, and no page of the site has a problem in its frontmatter", async () => {
+    const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+    const files = await readContentFiles(path.join(root, "content"));
+    expect(files.flatMap(({ route, errors }) => errors.map((error) => `${route}: ${error}`))).toEqual([]);
+    const { entries } = await siteSearchIndex(root);
+    const routes = await contentRoutes(path.join(root, "content"));
+    expect([...new Set(entries.map((entry) => entry.path))].sort()).toEqual(routes.map((route) => route.path).sort());
   });
 
   it("gives each page of the site a unique title and a description", async () => {

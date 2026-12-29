@@ -35,10 +35,11 @@ export function pageTitle(heading: string): string {
  * This function gives the routes of the content pages, as the content
  * registry gives them: "docs/index.mdx" is "docs", and
  * "docs/concepts/marks.mdx" is "docs/concepts/marks". The title is the title
- * in the frontmatter, as the page shows it. Draft pages are not routes.
+ * in the frontmatter, as the page shows it. A draft page and a page with a
+ * problem in its frontmatter are not routes, as in the search index.
  */
 export async function contentRoutes(contentDir: string): Promise<StaticRoute[]> {
-  const pages = (await readContentFiles(contentDir)).filter(({ frontmatter }) => frontmatter["status"] !== "draft");
+  const pages = (await readContentFiles(contentDir)).filter(({ draft }) => !draft);
   const routes = pages.map(({ route, meta: { title, description } }): StaticRoute => ({
     path: route,
     title: pageTitle(title),
