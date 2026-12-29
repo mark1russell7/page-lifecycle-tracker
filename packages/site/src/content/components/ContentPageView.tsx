@@ -1,10 +1,9 @@
-import { Callout, folderLabel, PageFooter, SectionSidebar, useContentRegistry } from "@mark1russell7/site-pages/react";
+import { Callout, folderLabel, PageFooter, SectionSidebar, TableOfContents, useContentRegistry } from "@mark1russell7/site-pages/react";
 import { Suspense, use } from "react";
 import { editUrl, SITE_NAME } from "../../app/site.ts";
 import { ErrorBoundary } from "../../components/ErrorBoundary.tsx";
 import { useMdxComponents } from "../../mdx/MdxComponentsContext.tsx";
 import type { ContentModule, ContentPage, PageMeta } from "../types.ts";
-import { TableOfContents } from "./TableOfContents.tsx";
 import styles from "./ContentPageView.module.css";
 
 function PageHeader({ meta, group }: { meta: PageMeta; group: string | undefined }) {
@@ -31,10 +30,10 @@ function LoadedPage({ page }: { page: ContentPage }) {
   const hasToc = toc.length > 1;
   return (
     <>
-      {hasToc ? <TableOfContents entries={toc} className={styles.toc} /> : null}
+      {hasToc ? <TableOfContents entries={toc} form="column" className={styles.toc} /> : null}
       <article className={styles.article}>
         <PageHeader meta={page.meta} group={groupLabel(page)} />
-        {hasToc ? <TableOfContents entries={toc} variant="inline" className={styles.tocInline} /> : null}
+        {hasToc ? <TableOfContents entries={toc} form="box" className={styles.tocInline} /> : null}
         <div className="prose">
           <Content components={components} />
         </div>

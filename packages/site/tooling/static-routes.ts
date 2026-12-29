@@ -20,9 +20,10 @@ import {
   type StaticSiteOptions,
   type StaticSitePages,
 } from "@mark1russell7/site-pages";
+import { readContentFiles } from "@mark1russell7/site-pages/mdx";
 import { REPOSITORY_URL, SITE_NAME, SITE_TAGLINE } from "../src/app/site.ts";
 import { LOADING_SELECTOR } from "../src/lib/readiness.ts";
-import { articleSection, readContentFiles } from "./content-files.ts";
+import { articleSection } from "./article-section.ts";
 import { ogCard, ogImageAlt, ogImageHtml } from "./og-image.ts";
 
 /** The document title of a content page. The app uses the same form (refer to `ContentPageView`). */
@@ -34,14 +35,16 @@ export function pageTitle(heading: string): string {
  * This function gives the routes of the content pages, as the content
  * registry gives them: "docs/index.mdx" is "docs", and
  * "docs/concepts/marks.mdx" is "docs/concepts/marks". The title is the title
- * in the frontmatter, as the page shows it. Draft pages are not routes.
+ * in the frontmatter, as the page shows it. A draft page and a page with a
+ * problem in its frontmatter are not routes, as in the search index.
  */
 export async function contentRoutes(contentDir: string): Promise<StaticRoute[]> {
-  const routes = (await readContentFiles(contentDir)).map(({ route, title, description }): StaticRoute => ({
+  const pages = (await readContentFiles(contentDir)).filter(({ draft }) => !draft);
+  const routes = pages.map(({ route, meta: { title, description } }): StaticRoute => ({
     path: route,
     title: pageTitle(title),
     heading: title,
-    ...(description === undefined ? {} : { description }),
+    ...(description === "" ? {} : { description }),
     section: articleSection(route),
   }));
   return routes.sort((a, b) => a.path.localeCompare(b.path));

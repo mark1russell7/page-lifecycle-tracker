@@ -4,9 +4,9 @@ import { sectionLabel } from "@mark1russell7/site-pages";
 import { readPageTrees, searchEntry, type SearchEntry } from "@mark1russell7/site-pages/mdx";
 import { describe, expect, it } from "vitest";
 import { pageProcessor } from "./mdx-plugin.ts";
-import { buildSearchIndex } from "./search-index.ts";
+import { siteSearchIndex } from "./search-index.ts";
 
-const contentDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "content");
+const siteDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 /** The search entry of one MDX source, as the site makes it. */
 async function entryOf(source: string): Promise<SearchEntry> {
@@ -39,7 +39,7 @@ describe("the search index", () => {
   });
 
   it("has an entry for each page of the site, with its section and its title", async () => {
-    const entries = await buildSearchIndex(contentDir);
+    const { entries } = await siteSearchIndex(siteDir);
     expect(entries.length).toBeGreaterThanOrEqual(14);
     expect(entries.find((entry) => entry.path === "docs")).toMatchObject({ section: "Docs" });
     const bfcache = entries.find((entry) => entry.path === "docs/concepts/back-forward-cache");
