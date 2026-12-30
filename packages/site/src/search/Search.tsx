@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useNavigate } from "react-router";
+import { SearchButton as KitSearchButton } from "@mark1russell7/site-pages/react";
 import { search, type SearchEntry, type SearchResult } from "./match.ts";
 import styles from "./Search.module.css";
 
@@ -164,18 +165,7 @@ export function SearchButton() {
   }, []);
   return (
     <>
-      <button
-        type="button"
-        className={styles.button}
-        aria-keyshortcuts="Control+K Meta+K /"
-        aria-label="Search the documentation"
-        onClick={() => setOpen(true)}
-        onPointerEnter={() => void loadIndex().catch(() => undefined)}
-      >
-        <SearchIcon />
-        <span className={styles.label}>Search</span>
-        <kbd className={styles.shortcut}>Ctrl K</kbd>
-      </button>
+      <KitSearchButton shortcuts="Control+K Meta+K /" onOpen={() => setOpen(true)} onPrepare={() => void loadIndex().catch(() => undefined)} />
       {open ? <SearchDialog onClose={() => setOpen(false)} /> : null}
     </>
   );
