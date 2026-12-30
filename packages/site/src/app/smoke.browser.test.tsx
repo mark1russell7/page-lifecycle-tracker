@@ -151,7 +151,7 @@ describe("the live diagram of the home page", () => {
 describe("the search", () => {
   it("finds the back/forward cache page for the word bfcache", async () => {
     await renderPath("/");
-    const button = container.querySelector<HTMLButtonElement>("header button[aria-label='Search the documentation']");
+    const button = container.querySelector<HTMLButtonElement>("header button[aria-label='Search Ctrl K']");
     if (!button) throw new Error("No search button");
     await userEvent.click(button);
     const input = await vi.waitFor(() => {
